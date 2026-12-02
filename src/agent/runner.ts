@@ -86,6 +86,7 @@ interface PausePlan {
 const ONE_AT_A_TIME = "Satu pertanyaan atau konfirmasi dalam satu waktu";
 const NOT_RUN = "Alat tidak dijalankan";
 const INVALID_INPUT = "Input alat tidak valid";
+const STEP_LIMIT_REACHED = "Batas langkah tercapai";
 const toolError = (error: string) => ({ ok: false as const, error });
 
 // The AI SDK has already validated these inputs against the tool schemas (an invalid call gets an
@@ -194,14 +195,19 @@ export class TurnRunner {
   /**
    * Gives every open tool call a result except the one the turn pauses on, which it returns.
    * Only the first valid pausing call pauses. A `forget` for a memory that is missing or outside
-   * the caller's scopes (Ruling G) is answered "not found" and never pauses.
+   * the caller's scopes (Ruling G) is answered "not found" and never pauses. At MAX_STEPS nothing
+   * pauses (Ruling H): no step is left to act on the answer, so no question or approval is shown.
    */
   private settleOpenCalls(run: Run): PausePlan | null {
     let pause: PausePlan | null = null;
     const answers: ToolResultPart[] = [];
     for (const call of openToolCalls(run.messages)) {
-      // An executable tool's call is open only when the AI SDK didn't run it (e.g. finish reason "length").
-      const plan = PAUSING_TOOLS.has(call.toolName) ? this.planPause(run, call) : { result: toolError(NOT_RUN) };
+      const plan = !PAUSING_TOOLS.has(call.toolName)
+        ? // An executable tool's call is open only when the AI SDK didn't run it (e.g. finish reason "length").
+          { result: toolError(NOT_RUN) }
+        : run.steps >= MAX_STEPS
+          ? { result: toolError(STEP_LIMIT_REACHED) }
+          : this.planPause(run, call);
       if ("result" in plan) answers.push(toolResultPart(call, plan.result));
       else if (pause) answers.push(toolResultPart(call, toolError(ONE_AT_A_TIME)));
       else pause = plan;
@@ -412,14 +418,18 @@ function userText(messages: ModelMessage[]): string {
 
 /**
  * The reply for a finished run: the text of this turn's last assistant message (after the user
- * message, so never a history message). Without text: too many steps, or an empty answer.
+ * message, so never a history message). If that message made tool calls, the turn ran out of
+ * steps (Ruling H): its text is filler such as "Saya cek dulu…", so the reply is `tooManySteps`.
+ * It also made tool calls when the final step returned nothing at all, which is an empty answer.
  */
 function replyText(run: Run): string {
   const turn = run.messages.slice(run.messages.findLastIndex((m) => m.role === "user") + 1);
   const last = turn.findLast((m): m is AssistantModelMessage => m.role === "assistant");
-  const text = last ? textOf(last) : "";
-  if (text.trim() !== "") return text;
-  return run.steps >= MAX_STEPS ? COPY.tooManySteps : COPY.emptyReply;
+  const madeToolCalls =
+    last !== undefined && typeof last.content !== "string" && last.content.some((p) => p.type === "tool-call");
+  if (!last || madeToolCalls) return run.steps >= MAX_STEPS ? COPY.tooManySteps : COPY.emptyReply;
+  const text = textOf(last);
+  return text.trim() !== "" ? text : COPY.emptyReply;
 }
 
 /** 6 random base36 characters for the person to quote; the same code is in the log line. */

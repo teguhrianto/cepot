@@ -1,7 +1,10 @@
 import { MockLanguageModelV4 } from "ai/test";
 
-/** One model call: a text reply, one or more tool calls, or an Error the call throws. */
-export type ScriptedStep = { text: string } | { toolCalls: { name: string; input: unknown }[] } | Error;
+/** One model call: a text reply, one or more tool calls (optionally after some text), or an Error the call throws. */
+export type ScriptedStep =
+  | { text: string }
+  | { toolCalls: { name: string; input: unknown }[]; text?: string }
+  | Error;
 
 type GenerateResult = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
 
@@ -24,7 +27,7 @@ export function scriptedModel(steps: ScriptedStep[], id = "scripted"): MockLangu
       const step = steps[n];
       if (step === undefined) throw new Error(`scriptedModel "${id}": no step ${n + 1} scripted`);
       if (step instanceof Error) throw step;
-      if ("text" in step) {
+      if (!("toolCalls" in step)) {
         return {
           content: [{ type: "text", text: step.text }],
           finishReason: { unified: "stop", raw: "stop" },
@@ -33,12 +36,15 @@ export function scriptedModel(steps: ScriptedStep[], id = "scripted"): MockLangu
         };
       }
       return {
-        content: step.toolCalls.map((call, i) => ({
-          type: "tool-call" as const,
-          toolCallId: `call-${n + 1}-${i + 1}`,
-          toolName: call.name,
-          input: JSON.stringify(call.input ?? {}),
-        })),
+        content: [
+          ...(step.text === undefined ? [] : [{ type: "text" as const, text: step.text }]),
+          ...step.toolCalls.map((call, i) => ({
+            type: "tool-call" as const,
+            toolCallId: `call-${n + 1}-${i + 1}`,
+            toolName: call.name,
+            input: JSON.stringify(call.input ?? {}),
+          })),
+        ],
         finishReason: { unified: "tool-calls", raw: "tool_calls" },
         usage: USAGE,
         warnings: [],

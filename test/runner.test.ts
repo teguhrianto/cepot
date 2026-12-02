@@ -390,6 +390,70 @@ describe("TurnRunner", () => {
     });
   });
 
+  describe(`at step ${MAX_STEPS} (Ruling H)`, () => {
+    const STEP_LIMIT = { type: "json", value: { ok: false, error: "Batas langkah tercapai" } };
+    /** MAX_STEPS - 1 executable steps, then `last` as the final allowed step. */
+    const upTo = (last: ScriptedStep): ScriptedStep[] => [
+      ...Array.from({ length: MAX_STEPS - 1 }, () => ({ toolCalls: [{ name: "search_memory", input: { query: "kopi" } }] })),
+      last,
+    ];
+    const finalCall = `call-${MAX_STEPS}-1`;
+
+    it("never pauses on forget: no approval, no buttons, the memory is kept", async () => {
+      await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
+        const sql = state.storage.sql;
+        const m = new MemoryStore(sql, () => NOW).remember("workspace", "fact", "harga lama");
+        const h = harness(state, upTo({ toolCalls: [{ name: "forget", input: { id: m.id } }] }));
+        expect(await h.runner.start(turn(20))).toEqual({ kind: "reply", markdown: COPY.tooManySteps });
+        expect(h.calls()).toBe(MAX_STEPS);
+        expect(sql.exec("SELECT COUNT(*) AS n FROM pending_interactions").one().n).toBe(0);
+        expect(h.sent).toEqual([]);
+        expect(h.memory.get(m.id)?.text).toBe("harga lama");
+        expect(h.row(20)).toMatchObject({ status: "done", steps: MAX_STEPS });
+        const saved = h.saved(20);
+        expect(Object.fromEntries(results(saved))[finalCall]).toEqual(STEP_LIMIT);
+        expect(unanswered(saved)).toEqual([]);
+      });
+    });
+
+    it("never pauses on ask_user: no question is sent", async () => {
+      await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
+        const sql = state.storage.sql;
+        const h = harness(state, upTo({ toolCalls: [{ name: "ask_user", input: ASK }] }));
+        expect(await h.runner.start(turn(21))).toEqual({ kind: "reply", markdown: COPY.tooManySteps });
+        expect(h.calls()).toBe(MAX_STEPS);
+        expect(sql.exec("SELECT COUNT(*) AS n FROM pending_interactions").one().n).toBe(0);
+        expect(h.sent).toEqual([]);
+        expect(h.row(21)).toMatchObject({ status: "done", steps: MAX_STEPS });
+        const saved = h.saved(21);
+        expect(Object.fromEntries(results(saved))[finalCall]).toEqual(STEP_LIMIT);
+        expect(unanswered(saved)).toEqual([]);
+      });
+    });
+
+    it("replies tooManySteps, not the final step's text, when that step made tool calls", async () => {
+      await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
+        const h = harness(
+          state,
+          upTo({ text: "Saya cek dulu…", toolCalls: [{ name: "search_memory", input: { query: "harga" } }] }),
+        );
+        expect(await h.runner.start(turn(22))).toEqual({ kind: "reply", markdown: COPY.tooManySteps });
+        expect(h.row(22)).toMatchObject({ status: "done", steps: MAX_STEPS });
+        // Loading the done run again gives the same reply.
+        expect(await h.runner.start(turn(22))).toEqual({ kind: "reply", markdown: COPY.tooManySteps });
+        expect(unanswered(h.saved(22))).toEqual([]);
+      });
+    });
+
+    it("still replies with the text when the final step is a plain answer", async () => {
+      await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
+        const h = harness(state, upTo({ text: "Ketemu: harga 25 juta." }));
+        expect(await h.runner.start(turn(23))).toEqual({ kind: "reply", markdown: "Ketemu: harga 25 juta." });
+        expect(h.calls()).toBe(MAX_STEPS);
+      });
+    });
+  });
+
   it("with several pausing calls in one step, pauses on the first valid one and answers the rest", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
       const sql = state.storage.sql;
