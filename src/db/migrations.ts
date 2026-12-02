@@ -1,0 +1,31 @@
+/** MIGRATIONS[i] upgrades the schema from version i to version i + 1. Never edit a shipped entry; append. */
+export const MIGRATIONS: string[] = [
+  `CREATE TABLE processed_updates (
+     update_id INTEGER PRIMARY KEY,
+     received_at INTEGER NOT NULL,
+     replied_at INTEGER
+   );
+   CREATE TABLE messages (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     chat_id INTEGER NOT NULL,
+     role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+     text TEXT NOT NULL,
+     update_id INTEGER,
+     created_at INTEGER NOT NULL
+   );
+   CREATE INDEX messages_chat ON messages (chat_id, id);`,
+];
+
+/** Brings the schema up to date and returns the resulting version. Safe to call on every start. */
+export function runMigrations(sql: SqlStorage): number {
+  sql.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
+  const row = sql.exec<{ version: number }>("SELECT version FROM schema_version").toArray()[0];
+  let version = row?.version ?? 0;
+  if (!row) sql.exec("INSERT INTO schema_version (version) VALUES (0)");
+  while (version < MIGRATIONS.length) {
+    sql.exec(MIGRATIONS[version]!);
+    version++;
+    sql.exec("UPDATE schema_version SET version = ?", version);
+  }
+  return version;
+}

@@ -1,4 +1,6 @@
 import { env, exports } from "cloudflare:workers";
+import { runInDurableObject } from "cloudflare:test";
+import { getAgentByName } from "agents";
 import { describe, it, expect, vi } from "vitest";
 import worker from "../src/index";
 
@@ -53,12 +55,26 @@ describe("worker routing", () => {
     expect((await post({})).status).toBe(200);
   });
 
-  it("a stranger's message returns 200", async () => {
-    expect((await post(textUpdate(999))).status).toBe(200);
+  // The owner's turn is queued and then fails against http://telegram.invalid; that is expected
+  // (workerd logs it as "uncaught" even though the client handles it) and is not asserted on.
+  async function processedRows(updateId: number): Promise<number> {
+    const main = await getAgentByName(env.CEPOT, "main");
+    return runInDurableObject(main, async (_agent, state) =>
+      Number(state.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM processed_updates WHERE update_id = ?", updateId).one().n),
+    );
+  }
+
+  it("a stranger's message returns 200 and never reaches the agent", async () => {
+    const update = textUpdate(999);
+    expect((await post(update)).status).toBe(200);
+    expect(await processedRows(update.update_id)).toBe(0);
   });
 
-  it("the owner's message returns 200", async () => {
-    expect((await post(textUpdate(111))).status).toBe(200);
+  it("the owner's message returns 200 and is recorded once", async () => {
+    const update = textUpdate(111);
+    expect((await post(update)).status).toBe(200);
+    expect((await post(update)).status).toBe(200);
+    expect(await processedRows(update.update_id)).toBe(1);
   });
 
   it("fails closed with 500 when the owner ID is missing, logging only the variable name", async () => {

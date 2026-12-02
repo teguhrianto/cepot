@@ -1,15 +1,10 @@
-import { Agent, getAgentByName } from "agents";
+import { getAgentByName } from "agents";
 import { ConfigError, parseConfig, type CepotConfig } from "./config";
 import { checkAccess } from "./security/access";
 import { timingSafeEqual } from "./security/timing-safe";
 import { parseUpdate } from "./telegram/parse";
-import type { ParsedUpdate } from "./telegram/types";
 
-export class CepotAgent extends Agent<Env> {
-  async receiveUpdate(_update: ParsedUpdate): Promise<"queued" | "duplicate"> {
-    return "queued";
-  }
-}
+export { CepotAgent } from "./agent/cepot-agent";
 
 const WEBHOOK_PREFIX = "/telegram/";
 const SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token";
