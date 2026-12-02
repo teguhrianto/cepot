@@ -59,7 +59,30 @@ Setup: the throwaway Worker `cepot-spike` (`spike/limits/`) runs a SQLite Durabl
 Pending: the owner will check whether Cloudflare asked for a card, and look at Dashboard → Billing.
 
 ## 4. Model bake-off
-Pending: needs an OpenRouter key and a Workers AI token. Tooling: `spike/bakeoff/`.
+
+Tooling: `spike/bakeoff/`, with made-up brand "Teh Rina Umroh". Each model gets 3 Indonesian writing tasks and 20 scripted tool turns. A turn is scored on a single model call: expected tool, valid schema, key arguments. Writing quality waits for the consultant's blind rating.
+
+### 4a. Workers AI (done)
+
+| Model | Tools: strict | Tools: lenient¹ | Looked up first² | Avg tool latency | Writing (per task) | Notes |
+|---|---|---|---|---|---|---|
+| `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | 12/20 | **19/20** | 0 | **2.4 s** | 12–22 s | Sends numbers as strings ("3", "15000000"). Otherwise the right tool and values. |
+| `@cf/openai/gpt-oss-120b` | **15/20** | 15/20 | 5 | 3.6 s | 27–32 s | All 5 misses were `list_bookings` before a write: sensible in a multi-step loop |
+| `@cf/zai-org/glm-4.7-flash` | 9/20 | 9/20 | 1 | **86 s** (one call 9 min) | ~3 min | Reasoning model: most tokens are hidden thinking. Wrong year on dates ("14 Feb" → 2026-02-14). Unusable for chat. |
+| `@cf/aisingapore/gemma-sea-lion-v4-27b-it` | 0/20 | 0/20 | 0 | — | 17–36 s | **No tool calling** on Workers AI ("Bad Request"). Built for Southeast Asian languages: a writing-only candidate, pending the rating. |
+
+¹ Strict, plus numbers sent as numeric strings accepted. ² Failed turns that called `list_bookings` before a write.
+
+### 4b. OpenRouter `:free` (in progress)
+Paced at about 45 calls per UTC day. `google/gemma-4-31b-it:free` was "rate-limited upstream" again and was skipped this run; it will be retried. `nvidia/nemotron-3-ultra-550b-a55b:free` is running.
+
+### 4c. Lessons for Plan 2 (apply whatever the final model choice)
+1. **Resolve dates in code, not in the model.** Tools take what the user said ("14 Feb", "Jumat ini"), and code turns it into the next future date in WIB. GLM produced past dates.
+2. **Tool schemas coerce numeric strings** (`z.coerce.number()`): Llama 3.3 goes from 12/20 to 19/20.
+3. **Always set `maxOutputTokens`.** Workers AI's OpenAI-compatible endpoint defaulted to **256 tokens** for Llama and gpt-oss and silently truncated replies. A carousel needs about 600–1,600.
+4. **Turn off "thinking" for chat**, or avoid reasoning models in the `chat` role. GLM spent most of its time and tokens thinking.
+5. **Set `maxRetries: 0` and let Cepot's own router fall back.** The AI SDK's silent retries tripled quota use on a busy free model.
+6. **"Look up, then write" is good agent behaviour.** Plan 2's multi-step loop should allow it and not count it against the turn's step budget too harshly.
 
 ## 5. Decisions
 Pending until sections 2–4 are complete.
