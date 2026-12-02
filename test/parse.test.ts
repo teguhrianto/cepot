@@ -1,0 +1,61 @@
+import { describe, it, expect } from "vitest";
+import { parseUpdate } from "../src/telegram/parse";
+
+const user = { id: 111, is_bot: false, first_name: "Rina" };
+const privateChat = { id: 111, type: "private" };
+
+describe("parseUpdate", () => {
+  it("parses a private text message", () => {
+    const update = { update_id: 10, message: { message_id: 7, from: user, chat: privateChat, date: 1, text: "halo" } };
+    expect(parseUpdate(update)).toEqual({
+      kind: "text",
+      updateId: 10,
+      chatId: 111,
+      chatType: "private",
+      fromId: 111,
+      messageId: 7,
+      text: "halo",
+    });
+  });
+
+  it("marks a photo with a caption as unsupported", () => {
+    const update = {
+      update_id: 11,
+      message: { message_id: 8, from: user, chat: privateChat, date: 1, photo: [{ file_id: "x" }], caption: "lihat" },
+    };
+    expect(parseUpdate(update)).toEqual({
+      kind: "unsupported",
+      updateId: 11,
+      chatId: 111,
+      chatType: "private",
+      fromId: 111,
+      messageId: 8,
+    });
+  });
+
+  it.each([
+    ["edited_message", { message_id: 1, from: user, chat: privateChat, date: 1, text: "x" }],
+    ["channel_post", { message_id: 1, chat: { id: -100, type: "channel" }, date: 1, text: "x" }],
+    ["callback_query", { id: "q", from: user, data: "ya" }],
+    ["my_chat_member", { chat: privateChat, from: user }],
+  ])("ignores %s updates", (field, payload) => {
+    expect(parseUpdate({ update_id: 5, [field]: payload })).toEqual({ kind: "ignored", updateId: 5 });
+  });
+
+  it("ignores a message with no sender", () => {
+    const update = { update_id: 12, message: { message_id: 9, chat: { id: -5, type: "group" }, date: 1, text: "x" } };
+    expect(parseUpdate(update)).toEqual({ kind: "ignored", updateId: 12 });
+  });
+
+  it.each([[{}], ["str"], [{ update_id: "5" }], [null]])("returns null for malformed body %j", (body) => {
+    expect(parseUpdate(body)).toBeNull();
+  });
+
+  it("parses a group text message (access is filtered elsewhere)", () => {
+    const update = {
+      update_id: 13,
+      message: { message_id: 3, from: user, chat: { id: -42, type: "group" }, date: 1, text: "halo grup" },
+    };
+    expect(parseUpdate(update)).toMatchObject({ kind: "text", chatType: "group", chatId: -42 });
+  });
+});
