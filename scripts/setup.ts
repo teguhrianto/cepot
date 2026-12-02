@@ -78,7 +78,13 @@ Before you start:
   if (!workerUrl) throw new Error("Couldn't find the workers.dev URL in the deploy output.");
 
   console.log("\n2/4 Uploading secrets…");
-  await run("npx", ["wrangler", "secret", "bulk"], JSON.stringify(plan.secrets), false);
+  try {
+    // Output is hidden on success to keep the log short. Wrangler prints key names and errors, never values.
+    await run("npx", ["wrangler", "secret", "bulk"], JSON.stringify(plan.secrets), false);
+  } catch (err) {
+    if (err instanceof CommandError) console.error(err.output);
+    throw err;
+  }
 
   console.log("3/4 Registering the Telegram webhook…");
   const telegram = createTelegramClient(plan.secrets.TELEGRAM_BOT_TOKEN!, TELEGRAM_API);
