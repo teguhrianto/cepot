@@ -1,0 +1,86 @@
+import { generateText, isStepCount, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
+import { BudgetExhaustedError, type SubrequestBudget } from "../runtime/budget";
+import { AllModelsFailedError, classifyModelError, findBudgetExhausted, type ModelFailure } from "./errors";
+import type { ModelFactory } from "./providers";
+import type { ModelSpec, Role, RoleModels } from "./specs";
+import type { UsageStore } from "./usage";
+
+/** Always explicit: Workers AI silently defaulted to 256 output tokens in M0. */
+export const ROLE_MAX_TOKENS: Record<Role, number> = { chat: 1500, writing: 4096, background: 800 };
+export const ATTEMPT_TIMEOUT_MS = 45_000;
+
+export interface GenerateParams {
+  system: string;
+  messages: ModelMessage[];
+  tools?: ToolSet;
+}
+
+/** What `generateText` returns for a ToolSet and plain-text output (AI SDK v7's 3-parameter GenerateTextResult). */
+export type GenerateResult = Awaited<ReturnType<typeof generateText<ToolSet>>>;
+
+export interface ModelRouterOptions {
+  factory: ModelFactory;
+  roles: RoleModels;
+  budget: SubrequestBudget;
+  usage: UsageStore;
+}
+
+/**
+ * One model step for a role, trying the role's models in order and falling back on any failure.
+ * The router does all fallback itself (`maxRetries: 0`). It never spends budget: the counting
+ * fetch and AI binding that the factory wires in do. It only refuses to start an attempt the
+ * budget can't afford.
+ */
+export class ModelRouter {
+  constructor(private readonly opts: ModelRouterOptions) {}
+
+  /**
+   * @throws BudgetExhaustedError when the budget can't afford the next attempt, or a counted
+   *   request was refused mid-attempt. Not a model failure: the caller defers the turn.
+   * @throws AllModelsFailedError when every model of the role failed.
+   */
+  async generate(role: Role, params: GenerateParams): Promise<{ result: GenerateResult; spec: ModelSpec }> {
+    const { factory, roles, budget, usage } = this.opts;
+    const failures: ModelFailure[] = [];
+
+    for (const spec of roles[role]) {
+      if (!budget.canAfford(1)) throw new BudgetExhaustedError();
+
+      let model: LanguageModel;
+      try {
+        model = factory(spec);
+      } catch (err) {
+        // A missing key (or any other setup error): no request went out, so nothing to count.
+        rethrowIfBudget(err);
+        failures.push({ spec, kind: classifyModelError(err) });
+        continue;
+      }
+
+      try {
+        const result = await generateText({
+          model,
+          instructions: params.system, // `system` is deprecated in AI SDK v7; same behaviour
+          messages: params.messages,
+          tools: params.tools,
+          stopWhen: isStepCount(1),
+          maxRetries: 0,
+          maxOutputTokens: ROLE_MAX_TOKENS[role],
+          abortSignal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+        });
+        usage.record(spec.provider, true);
+        return { result, spec };
+      } catch (err) {
+        rethrowIfBudget(err);
+        usage.record(spec.provider, false);
+        failures.push({ spec, kind: classifyModelError(err) });
+      }
+    }
+
+    throw new AllModelsFailedError(failures);
+  }
+}
+
+function rethrowIfBudget(err: unknown): void {
+  const exhausted = findBudgetExhausted(err);
+  if (exhausted) throw exhausted;
+}
