@@ -38,7 +38,10 @@ function fakeDeps({ fail = [], error, reply, typingFails = false }: FakeOptions 
         calls++;
         if (fail.includes(calls)) throw error?.() ?? new TelegramApiError("sendMessage", 500, "Internal Server Error");
         sent.push([chatId, html]);
+        return [calls];
       },
+      async answerCallbackQuery() {},
+      async editMessageText() {},
       async sendChatAction() {
         if (typingFails) throw new TelegramApiError("sendChatAction", 500, "Internal Server Error");
       },

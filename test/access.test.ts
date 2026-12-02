@@ -30,6 +30,15 @@ describe("checkAccess", () => {
     const photo: ParsedUpdate = { kind: "unsupported", updateId: 1, chatId: 111, chatType: "private", fromId: 111, messageId: 1 };
     expect(checkAccess(photo, config)).toBe("allow");
   });
+  it("applies the text rules to buttons", () => {
+    const button = (fromId: number, chatType: "private" | "group" = "private"): ParsedUpdate => ({
+      kind: "button", updateId: 1, chatId: fromId, chatType, fromId, messageId: 1, callbackQueryId: "q", data: "ap:1:y",
+    });
+    expect(checkAccess(button(111), config)).toBe("allow");
+    expect(checkAccess(button(222), config)).toBe("allow");
+    expect(checkAccess(button(999), config)).toBe("ignore");
+    expect(checkAccess(button(111, "group"), config)).toBe("ignore");
+  });
 });
 
 describe("timingSafeEqual", () => {

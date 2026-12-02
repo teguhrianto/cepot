@@ -14,7 +14,7 @@ function fakeFetch(responses: Response[] = []) {
   const calls: Call[] = [];
   const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), body: JSON.parse(String(init?.body)) });
-    return responses.shift() ?? Response.json({ ok: true, result: {} });
+    return responses.shift() ?? Response.json({ ok: true, result: { message_id: 900 + calls.length } });
   }) as typeof fetch;
   return { fn, calls };
 }
@@ -90,5 +90,68 @@ describe("createTelegramClient", () => {
     expect(calls[0]).toEqual({ url: `${BASE}/bot${TOKEN}/sendChatAction`, body: { chat_id: 42, action: "typing" } });
     expect(calls[1]!.url).toBe(`${BASE}/bot${TOKEN}/setWebhook`);
     expect(calls[1]!.body).toMatchObject({ url: "https://cepot.example/telegram/p", secret_token: "hdr" });
+  });
+
+  it("resolves the sent message ids", async () => {
+    const { fn } = fakeFetch();
+    expect(await createTelegramClient(TOKEN, BASE, fn).sendMessage(42, "x")).toEqual([901]);
+  });
+
+  it("sends inline buttons as reply_markup", async () => {
+    const { fn, calls } = fakeFetch();
+    const ids = await createTelegramClient(TOKEN, BASE, fn).sendMessage(1, "x", [[{ text: "Ya", data: "ap:1:y" }]]);
+    expect(ids).toEqual([901]);
+    expect(calls[0]!.body).toEqual({
+      chat_id: 1,
+      text: "x",
+      parse_mode: "HTML",
+      reply_markup: { inline_keyboard: [[{ text: "Ya", callback_data: "ap:1:y" }]] },
+    });
+  });
+
+  it("puts the keyboard only on the last chunk", async () => {
+    const { fn, calls } = fakeFetch();
+    const text = ["satu".repeat(1000), "dua".repeat(1100)].join("\n");
+    const ids = await createTelegramClient(TOKEN, BASE, fn).sendMessage(42, text, [[{ text: "Ya", data: "a" }]]);
+    expect(ids).toEqual([901, 902]);
+    expect(calls[0]!.body).not.toHaveProperty("reply_markup");
+    expect(calls[1]!.body).toHaveProperty("reply_markup");
+  });
+
+  it("keeps the keyboard when falling back to plain text", async () => {
+    const { fn, calls } = fakeFetch([
+      Response.json({ ok: false, description: "Bad Request: can't parse entities" }, { status: 400 }),
+    ]);
+    await createTelegramClient(TOKEN, BASE, fn).sendMessage(42, "<b>x</b>", [[{ text: "Ya", data: "a" }]]);
+    expect(calls[1]!.body).toEqual({
+      chat_id: 42,
+      text: "x",
+      reply_markup: { inline_keyboard: [[{ text: "Ya", callback_data: "a" }]] },
+    });
+  });
+
+  it("rejects callback data over 64 bytes", async () => {
+    const { fn, calls } = fakeFetch();
+    const client = createTelegramClient(TOKEN, BASE, fn);
+    await expect(client.sendMessage(1, "x", [[{ text: "Ya", data: "é".repeat(33) }]])).rejects.toThrow(/64 bytes/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("answers callback queries", async () => {
+    const { fn, calls } = fakeFetch();
+    const client = createTelegramClient(TOKEN, BASE, fn);
+    await client.answerCallbackQuery("q1", "Oke");
+    await client.answerCallbackQuery("q2");
+    expect(calls[0]).toEqual({ url: `${BASE}/bot${TOKEN}/answerCallbackQuery`, body: { callback_query_id: "q1", text: "Oke" } });
+    expect(calls[1]!.body).toEqual({ callback_query_id: "q2" });
+  });
+
+  it("edits message text, which also removes the keyboard", async () => {
+    const { fn, calls } = fakeFetch();
+    await createTelegramClient(TOKEN, BASE, fn).editMessageText(42, 7, "<b>selesai</b>");
+    expect(calls[0]).toEqual({
+      url: `${BASE}/bot${TOKEN}/editMessageText`,
+      body: { chat_id: 42, message_id: 7, text: "<b>selesai</b>", parse_mode: "HTML" },
+    });
   });
 });

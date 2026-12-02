@@ -54,7 +54,8 @@ export class CepotAgent extends Agent<Env> {
    * `retry_after`; other Telegram errors are thrown so the SDK queue retries.
    */
   async handleTurn(update: ParsedUpdate): Promise<void> {
-    if (update.kind === "ignored") return;
+    // Button presses are routed to the paused turn they belong to by a later task.
+    if (update.kind === "ignored" || update.kind === "button") return;
     const sql = this.ctx.storage.sql;
     const progress = sql
       .exec<{ replied_at: number | null; sent_chunks: number }>(

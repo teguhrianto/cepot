@@ -36,10 +36,35 @@ describe("parseUpdate", () => {
   it.each([
     ["edited_message", { message_id: 1, from: user, chat: privateChat, date: 1, text: "x" }],
     ["channel_post", { message_id: 1, chat: { id: -100, type: "channel" }, date: 1, text: "x" }],
-    ["callback_query", { id: "q", from: user, data: "ya" }],
     ["my_chat_member", { chat: privateChat, from: user }],
   ])("ignores %s updates", (field, payload) => {
     expect(parseUpdate({ update_id: 5, [field]: payload })).toEqual({ kind: "ignored", updateId: 5 });
+  });
+
+  it("parses a callback query with its message as a button", () => {
+    const update = {
+      update_id: 20,
+      callback_query: { id: "q1", from: user, data: "ap:1:y", message: { message_id: 55, chat: privateChat, date: 1 } },
+    };
+    expect(parseUpdate(update)).toEqual({
+      kind: "button",
+      updateId: 20,
+      chatId: 111,
+      chatType: "private",
+      fromId: 111,
+      messageId: 55,
+      callbackQueryId: "q1",
+      data: "ap:1:y",
+    });
+  });
+
+  it.each([
+    ["no data", { id: "q", from: user, message: { message_id: 5, chat: privateChat, date: 1 } }],
+    ["no message", { id: "q", from: user, data: "ya" }],
+    ["no id", { from: user, data: "ya", message: { message_id: 5, chat: privateChat, date: 1 } }],
+    ["no from", { id: "q", data: "ya", message: { message_id: 5, chat: privateChat, date: 1 } }],
+  ])("ignores a callback query with %s", (_label, payload) => {
+    expect(parseUpdate({ update_id: 21, callback_query: payload })).toEqual({ kind: "ignored", updateId: 21 });
   });
 
   it.each([
