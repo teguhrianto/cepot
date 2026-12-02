@@ -16,7 +16,7 @@ export class CepotAgent extends Agent<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    runMigrations(ctx.storage.sql);
+    runMigrations(ctx.storage);
   }
 
   private get d(): AgentDeps {

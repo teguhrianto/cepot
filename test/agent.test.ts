@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import { COPY } from "../src/agent/copy";
 import type { AgentDeps } from "../src/agent/deps";
 import type { CepotAgent } from "../src/agent/cepot-agent";
-import { runMigrations } from "../src/db/migrations";
+import { MIGRATIONS, runMigrations } from "../src/db/migrations";
 import { TelegramApiError } from "../src/telegram/client";
 import type { ParsedUpdate } from "../src/telegram/types";
 
@@ -58,9 +58,18 @@ function count(state: DurableObjectState, query: string, ...args: SqlStorageValu
 describe("migrations", () => {
   it("are idempotent and create processed_updates", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage.sql)).toBe(1);
-      expect(runMigrations(state.storage.sql)).toBe(1);
+      expect(runMigrations(state.storage)).toBe(1);
+      expect(runMigrations(state.storage)).toBe(1);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates")).toBe(0);
+    });
+  });
+
+  it("roll back a migration that fails halfway, leaving the version unchanged", async () => {
+    await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
+      const broken = [MIGRATIONS[0]!, "CREATE TABLE half_done (x); CREATE TABLE processed_updates (y);"];
+      expect(() => runMigrations(state.storage, broken)).toThrow();
+      expect(count(state, "SELECT version AS n FROM schema_version")).toBe(1);
+      expect(count(state, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'half_done'")).toBe(0);
     });
   });
 });

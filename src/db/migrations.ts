@@ -18,16 +18,23 @@ export const MIGRATIONS: string[] = [
    CREATE INDEX messages_chat ON messages (chat_id, id);`,
 ];
 
-/** Brings the schema up to date and returns the resulting version. Safe to call on every start. */
-export function runMigrations(sql: SqlStorage): number {
+/**
+ * Brings the schema up to date and returns the resulting version. Safe to call on every start.
+ * Each step and its version bump commit together, so a failing step leaves no half-applied schema.
+ */
+export function runMigrations(storage: DurableObjectStorage, migrations: readonly string[] = MIGRATIONS): number {
+  const sql = storage.sql;
   sql.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
   const row = sql.exec<{ version: number }>("SELECT version FROM schema_version").toArray()[0];
   let version = row?.version ?? 0;
   if (!row) sql.exec("INSERT INTO schema_version (version) VALUES (0)");
-  while (version < MIGRATIONS.length) {
-    sql.exec(MIGRATIONS[version]!);
-    version++;
-    sql.exec("UPDATE schema_version SET version = ?", version);
+  while (version < migrations.length) {
+    const next = version + 1;
+    storage.transactionSync(() => {
+      sql.exec(migrations[next - 1]!);
+      sql.exec("UPDATE schema_version SET version = ?", next);
+    });
+    version = next;
   }
   return version;
 }
