@@ -30,4 +30,40 @@ export const COPY = {
     `🗑️ Hapus memori #${id}?\n\n<i>${escapeHtml(memoryText)}</i>`,
   approveForget: "Ya, hapus",
   cancel: "Batal",
+
+  // Commands (HTML)
+  ownerOnly: "Maaf, hanya pemilik Cepot yang bisa mengubah model 🙏",
+  unknownCommand: "Perintah itu belum dikenal. Ketik /help untuk melihat daftar perintah.",
+  help:
+    "Halo! Saya <b>Cepot</b>, asisten pribadimu 👋\n\n" +
+    "Kirim pesan biasa untuk ngobrol atau minta bantuan. Perintah yang tersedia:\n" +
+    "/memory - lihat memori yang tersimpan\n" +
+    "/forget &lt;id&gt; - hapus satu memori\n" +
+    "/usage - pemakaian model hari ini\n" +
+    "/model - lihat atau ubah model\n" +
+    "/reset - hapus riwayat percakapan ini\n" +
+    "/help - tampilkan pesan ini",
+  memoryEmpty: "Belum ada memori yang tersimpan.",
+  memoryHeader: "🧠 Memori tersimpan:",
+  memoryLine: (id: number, text: string) => `#${id} ${escapeHtml(text)}`,
+  memoryNotFound: (id: number) => `Memori #${id} tidak ditemukan`,
+  forgetUsage: "Cara pakai: /forget &lt;id&gt;, misalnya /forget 3. Lihat id lewat /memory.",
+  confirmReset: "🧹 Hapus seluruh riwayat percakapan ini? Memori jangka panjang tidak ikut terhapus.",
+  approveReset: "Ya, hapus riwayat",
+  usageEmpty: "Belum ada pemakaian model hari ini (hari UTC).",
+  usageHeader: "📊 Pemakaian model hari ini (UTC):",
+  usageLine: (provider: string, calls: number, failures: number, cap?: number) =>
+    `${escapeHtml(provider)}: ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} gagal)` : ""}`,
+  modelHeader: "🤖 Model per peran:",
+  modelRoleLine: (role: string, specs: string[]) => `<b>${role}</b>: ${specs.map(escapeHtml).join(", ")}`,
+  modelDropped: (specs: string[]) => `Dilewati karena berbayar (ALLOW_PAID_MODELS belum aktif): ${specs.map(escapeHtml).join(", ")}`,
+  modelUsage:
+    "Cara pakai: /model &lt;chat|writing|background&gt; &lt;provider/model&gt;[, &lt;provider/model&gt;…]\n" +
+    "Contoh: /model chat workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast\n" +
+    "Kembalikan ke bawaan dengan /model reset.",
+  modelInvalid: (spec: string) => `Model "${escapeHtml(spec)}" tidak valid. Tulis dengan format provider/model. Tidak ada yang disimpan.`,
+  modelPaidRefused: (spec: string) =>
+    `Model "${escapeHtml(spec)}" berbayar, jadi ditolak. Setel ALLOW_PAID_MODELS=true untuk mengizinkannya. Tidak ada yang disimpan.`,
+  modelSaved: (role: string, specs: string[]) => `✅ Model ${role} diubah: ${specs.map(escapeHtml).join(", ")}`,
+  modelReset: "✅ Model dikembalikan ke bawaan.",
 };

@@ -1,0 +1,172 @@
+import type { CepotConfig } from "../config";
+import type { HistoryStore } from "../history/store";
+import type { MemoryScope, MemoryStore } from "../memory/store";
+import { formatModelSpec, isFreeModel, loadRoleModels, parseModelSpec, type ModelSpec, type Role } from "../models/specs";
+import type { UsageStore } from "../models/usage";
+import type { InlineButton } from "../telegram/client";
+import { COPY } from "./copy";
+import type { Interaction } from "./interactions";
+
+/**
+ * What to send for a slash command. `null` means the text is not a command.
+ * When `interaction` is set, the caller creates it (InteractionStore.create), sends `html`, and builds the
+ * buttons from the new interaction id; `buttons` is never set for those results.
+ */
+export type CommandResult = {
+  html: string;
+  buttons?: InlineButton[][];
+  interaction?: Omit<Interaction, "id" | "createdAt" | "resolvedAt" | "resolution" | "messageId">;
+} | null;
+
+export interface CommandContext {
+  chatId: number;
+  fromId: number;
+  isOwner: boolean;
+  memory: MemoryStore;
+  history: HistoryStore;
+  usage: UsageStore;
+  settings: SqlStorage;
+  config: CepotConfig;
+}
+
+const ROLES: readonly Role[] = ["chat", "writing", "background"];
+const MODELS_KEY = "models";
+
+/** Handles a slash command in code, with no model call. */
+export function handleCommand(text: string, ctx: CommandContext): CommandResult {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("/")) return null;
+  const [head = "", ...rest] = trimmed.split(/\s+/);
+  const name = head.slice(1).split("@")[0]!.toLowerCase(); // "/cmd@BotName" -> "cmd"
+  const args = rest.join(" ");
+
+  switch (name) {
+    case "start":
+    case "help":
+      return { html: COPY.help };
+    case "memory":
+      return memoryCommand(ctx);
+    case "forget":
+      return forgetCommand(args, ctx);
+    case "usage":
+      return usageCommand(ctx);
+    case "model":
+      return modelCommand(args, ctx);
+    case "reset":
+      return {
+        html: COPY.confirmReset,
+        interaction: approval(ctx, { action: "reset_chat" }),
+      };
+    default:
+      return { html: COPY.unknownCommand };
+  }
+}
+
+function approval(ctx: CommandContext, payload: unknown) {
+  return {
+    kind: "approval" as const,
+    chatId: ctx.chatId,
+    fromId: ctx.fromId,
+    runUpdateId: null,
+    toolCallId: null,
+    payload,
+  };
+}
+
+function visibleScopes(fromId: number): MemoryScope[] {
+  return ["workspace", `user:${fromId}`];
+}
+
+function memoryCommand(ctx: CommandContext): CommandResult {
+  const memories = ctx.memory.list(visibleScopes(ctx.fromId), 30);
+  if (memories.length === 0) return { html: COPY.memoryEmpty };
+  return { html: [COPY.memoryHeader, ...memories.map((m) => COPY.memoryLine(m.id, m.text))].join("\n") };
+}
+
+function forgetCommand(args: string, ctx: CommandContext): CommandResult {
+  if (!/^\d{1,15}$/.test(args)) return { html: COPY.forgetUsage };
+  const id = Number(args);
+  const memory = ctx.memory.get(id);
+  // Someone else's memory looks exactly like a missing one.
+  if (!memory || !visibleScopes(ctx.fromId).includes(memory.scope)) return { html: COPY.memoryNotFound(id) };
+  return {
+    html: COPY.confirmForget(id, memory.text),
+    interaction: approval(ctx, { tool: "forget", input: { id }, memoryText: memory.text }),
+  };
+}
+
+function usageCommand(ctx: CommandContext): CommandResult {
+  const rows = ctx.usage.today();
+  if (rows.length === 0) return { html: COPY.usageEmpty };
+  const lines = rows.map((r) =>
+    COPY.usageLine(r.provider, r.calls, r.failures, r.provider === "openrouter" ? ctx.config.openRouterDailyCap : undefined),
+  );
+  return { html: [COPY.usageHeader, ...lines].join("\n") };
+}
+
+function storedModels(ctx: CommandContext): string | null {
+  const row = ctx.settings.exec<{ value: string }>("SELECT value FROM settings WHERE key = ?", MODELS_KEY).toArray()[0];
+  return row ? row.value : null;
+}
+
+function modelCommand(args: string, ctx: CommandContext): CommandResult {
+  if (args === "") return showModels(ctx);
+  if (!ctx.isOwner) return { html: COPY.ownerOnly };
+
+  const [first = "", ...restParts] = args.split(/\s+/);
+  if (first.toLowerCase() === "reset" && restParts.length === 0) {
+    ctx.settings.exec("DELETE FROM settings WHERE key = ?", MODELS_KEY);
+    return { html: COPY.modelReset };
+  }
+
+  const role = first.toLowerCase() as Role;
+  // Specs are separated by commas and/or spaces; a spec itself never contains either.
+  const rawSpecs = restParts.join(" ").split(/[\s,]+/).filter((s) => s !== "");
+  if (!ROLES.includes(role) || rawSpecs.length === 0) return { html: COPY.modelUsage };
+
+  // loadRoleModels skips bad specs silently, so every spec is checked here before anything is saved.
+  const parsed: ModelSpec[] = [];
+  for (const raw of rawSpecs) {
+    try {
+      parsed.push(parseModelSpec(raw));
+    } catch {
+      return { html: COPY.modelInvalid(raw) };
+    }
+  }
+  const openaiCompatibleFree = ctx.config.providerKeys.openaiCompatible?.free ?? false;
+  if (!ctx.config.allowPaidModels) {
+    const paid = parsed.find((m) => !isFreeModel(m, { openaiCompatibleFree }));
+    if (paid) return { html: COPY.modelPaidRefused(formatModelSpec(paid)) };
+  }
+
+  const existing = readOverrides(storedModels(ctx));
+  const specs = parsed.map(formatModelSpec);
+  ctx.settings.exec(
+    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    MODELS_KEY,
+    JSON.stringify({ ...existing, [role]: specs }),
+  );
+  return { html: COPY.modelSaved(role, specs) };
+}
+
+/** The stored override object, or {} when it is missing or not a JSON object. */
+function readOverrides(stored: string | null): Record<string, unknown> {
+  if (stored === null) return {};
+  try {
+    const v: unknown = JSON.parse(stored);
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function showModels(ctx: CommandContext): CommandResult {
+  const { roles, dropped } = loadRoleModels(storedModels(ctx), {
+    allowPaid: ctx.config.allowPaidModels,
+    openaiCompatibleFree: ctx.config.providerKeys.openaiCompatible?.free ?? false,
+  });
+  const lines = [COPY.modelHeader, ...ROLES.map((r) => COPY.modelRoleLine(r, roles[r].map(formatModelSpec)))];
+  if (dropped.length > 0) lines.push(COPY.modelDropped(dropped.map(formatModelSpec)));
+  lines.push("", COPY.modelUsage);
+  return { html: lines.join("\n") };
+}
