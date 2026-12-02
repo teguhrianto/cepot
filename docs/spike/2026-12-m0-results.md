@@ -73,8 +73,16 @@ Tooling: `spike/bakeoff/`, with made-up brand "Teh Rina Umroh". Each model gets 
 
 ¹ Strict, plus numbers sent as numeric strings accepted. ² Failed turns that called `list_bookings` before a write.
 
-### 4b. OpenRouter `:free` (in progress)
-Paced at about 45 calls per UTC day. `google/gemma-4-31b-it:free` was "rate-limited upstream" again and was skipped this run; it will be retried. `nvidia/nemotron-3-ultra-550b-a55b:free` is running.
+### 4b. OpenRouter `:free` (day 1 of ~2–3; resumes after 07:00 WIB)
+
+| Model | Tools: strict | Looked up first² | Avg tool latency | Writing (per task) | Status |
+|---|---|---|---|---|---|
+| `nvidia/nemotron-3-ultra-550b-a55b:free` | 13/20 | **7** (every miss) | 7.8 s | 96–218 s | **Done.** Every turn was either correct or a sensible lookup-first. Slow for long writing. |
+| `nvidia/nemotron-3.5-super-vl:free` | — | — | — | 1/3 done | Resumes tomorrow |
+| `google/gemma-4-31b-it:free` | — | — | — | — | **Rate-limited upstream on every attempt today** (Google AI Studio side) |
+| `baidu/ernie-5.5-flash-preview:free` | — | — | — | — | **Rate-limited upstream** when its turn came |
+
+**Availability finding:** on day 1, **2 of the 4 free OpenRouter candidates were unavailable all day** because of their upstream providers, not OpenRouter's own cap. The daily allowance (45 calls) ran out after about 1.3 models. This backs up spec §5.1's ordered fallback chain, with Workers AI last, and argues for **at least 2 OpenRouter models plus 2 Workers AI models** in the `chat` role.
 
 ### 4c. Lessons for Plan 2 (apply whatever the final model choice)
 1. **Resolve dates in code, not in the model.** Tools take what the user said ("14 Feb", "Jumat ini"), and code turns it into the next future date in WIB. GLM produced past dates.
