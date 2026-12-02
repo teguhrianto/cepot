@@ -80,7 +80,8 @@ export class CepotAgent extends Agent<Env> {
       .exec<{ text: string }>("SELECT text FROM messages WHERE update_id = ? AND role = 'assistant'", update.updateId)
       .toArray()[0];
     if (stored) return stored.text;
-    await this.d.telegram.sendChatAction(update.chatId, "typing");
+    // Cosmetic: a failed typing indicator must not cost the reply.
+    await this.d.telegram.sendChatAction(update.chatId, "typing").catch(() => {});
     const reply = await this.d.reply(update);
     this.storeMessage(update.chatId, "assistant", reply, update.updateId);
     return reply;

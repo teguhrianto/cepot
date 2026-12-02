@@ -23,10 +23,12 @@ interface FakeOptions {
   fail?: number[];
   error?: () => Error;
   reply?: (text: string) => string;
+  /** sendChatAction always throws. */
+  typingFails?: boolean;
 }
 
 /** Fake deps: records successful sends and counts reply generations. */
-function fakeDeps({ fail = [], error, reply }: FakeOptions = {}) {
+function fakeDeps({ fail = [], error, reply, typingFails = false }: FakeOptions = {}) {
   const sent: Array<[number, string]> = [];
   let calls = 0;
   const counters = { replies: 0 };
@@ -37,7 +39,9 @@ function fakeDeps({ fail = [], error, reply }: FakeOptions = {}) {
         if (fail.includes(calls)) throw error?.() ?? new TelegramApiError("sendMessage", 500, "Internal Server Error");
         sent.push([chatId, html]);
       },
-      async sendChatAction() {},
+      async sendChatAction() {
+        if (typingFails) throw new TelegramApiError("sendChatAction", 500, "Internal Server Error");
+      },
       async setWebhook() {},
     },
     reply: async (update) => {
@@ -174,6 +178,16 @@ describe("CepotAgent", () => {
       expect(agent.getSchedules().some((s) => s.callback === "handleTurn")).toBe(true);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates WHERE update_id = 22 AND replied_at IS NULL")).toBe(1);
       await agent.handleTurn(textUpdate(22)); // the scheduled retry
+      expect(sent).toHaveLength(1);
+    });
+  });
+
+  it("still replies when the typing indicator fails", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent) => {
+      const { deps, sent } = fakeDeps({ typingFails: true });
+      agent.deps = deps;
+      await agent.receiveUpdate(textUpdate(23));
+      await agent.handleTurn(textUpdate(23));
       expect(sent).toHaveLength(1);
     });
   });
