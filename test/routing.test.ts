@@ -64,7 +64,10 @@ describe("worker routing", () => {
   it("fails closed with 500 when the owner ID is missing, logging only the variable name", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const badEnv = { ...env, OWNER_TELEGRAM_ID: "" } as Env;
-    const req = new Request(URL_OK, { method: "POST", headers: { [HEADER]: "hdr-secret" }, body: "{}" });
+    const req = new Request(URL_OK, { method: "POST", headers: { [HEADER]: "hdr-secret" }, body: "{}" }) as Request<
+      unknown,
+      IncomingRequestCfProperties
+    >;
     const res = await worker.fetch(req, badEnv);
     expect(res.status).toBe(500);
     expect(errors).toHaveBeenCalledWith("cepot: config error:", "OWNER_TELEGRAM_ID");
