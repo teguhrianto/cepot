@@ -1,0 +1,19 @@
+{
+  // Test-only copy of ../wrangler.jsonc with fake secrets as vars.
+  "name": "cepot-test",
+  "main": "../src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [{ "name": "CEPOT", "class_name": "CepotAgent" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CepotAgent"] }],
+  "vars": {
+    "TELEGRAM_BOT_TOKEN": "123:test",
+    "TELEGRAM_WEBHOOK_SECRET": "hdr-secret",
+    "WEBHOOK_PATH_SECRET": "path-secret",
+    "OWNER_TELEGRAM_ID": "111",
+    "HELPER_TELEGRAM_IDS": "222",
+    "TELEGRAM_API_BASE": "http://telegram.invalid"
+  }
+}

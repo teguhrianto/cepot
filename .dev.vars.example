@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
+TELEGRAM_BOT_TOKEN=123456:replace-me
+TELEGRAM_WEBHOOK_SECRET=replace-me
+WEBHOOK_PATH_SECRET=replace-me
+OWNER_TELEGRAM_ID=111111111
+HELPER_TELEGRAM_IDS=

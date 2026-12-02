@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cepot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [{ "name": "CEPOT", "class_name": "CepotAgent" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CepotAgent"] }],
+  // Invocation logs record request URLs, and the webhook URL contains WEBHOOK_PATH_SECRET,
+  // so they stay off. Our own console logs (which never contain secrets) are kept.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+  // Secrets (set with `npm run setup` or `wrangler secret put`):
+  // TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEBHOOK_PATH_SECRET,
+  // OWNER_TELEGRAM_ID, HELPER_TELEGRAM_IDS
+}
