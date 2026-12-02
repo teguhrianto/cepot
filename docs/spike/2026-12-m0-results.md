@@ -42,7 +42,18 @@ Setup: the throwaway Worker `cepot-spike` (`spike/limits/`) runs a SQLite Durabl
 
 **Free models can be unavailable without warning.** Both OpenRouter probes on `google/gemma-4-31b-it:free` failed: "temporarily rate-limited upstream" (Google AI Studio side), even after the AI SDK's 3 attempts. The same probe passed on Nemotron 3 Ultra. Cepot needs the fallback chain from spec §5.1, and its retries must be counted, since each attempt may use daily quota.
 
-`wrangler tail` reports `cpuTime` for Worker invocations only; the Durable Object's invocations didn't appear in the stream. The practical evidence is that no DO invocation failed on CPU. Exact DO CPU figures: pending (dashboard metrics).
+**Durable Object metrics** (dashboard → Durable Objects → `SpikeAgent` → Metrics, over all spike activity: 56 requests = 50 RPC + 6 alarms):
+
+| Metric | P50 | P90 | P99 / max | Free-plan limit | Verdict |
+|---|---|---|---|---|---|
+| CPU time per invocation | 0.65 ms | **10.47 ms** | **29.42 ms** | docs conflict: 10 ms (Workers page) vs 30 s (DO page) | **Exceeded 10 ms with "Exceeded CPU limits: 0", so the 10 ms Workers limit does not apply to DO invocations.** The conflict is resolved in favour of the DO page. |
+| Wall time per invocation | 302 ms | 11 s | 27 s | none for DOs | fine |
+| Memory | 8.72 MB | 13.68 MB | 13.68 MB | 128 MB | fine |
+| Rows read / written (24 h) | 3k / 2k | | | 5M / **100k** per day | 2% of the write budget, including the SDK's own queue/alarm bookkeeping and 600 test inserts |
+| Billable duration (24 h) | 11.21 GB-s | | | 13,000 GB-s per day | <0.1% |
+| Errors | 1, "client disconnected" | | | | not a limit error |
+
+**6 alarm invocations processed 12 queued probes**, which independently confirms that the SDK queue batches items into one invocation (see §1).
 
 ## 3. Payment method
 Pending: the owner will check whether Cloudflare asked for a card, and look at Dashboard → Billing.
