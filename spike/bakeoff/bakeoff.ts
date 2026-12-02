@@ -22,6 +22,8 @@ const CANDIDATES: Candidate[] = [
   { provider: "openrouter", id: "nvidia/nemotron-3.5-super-vl:free" },
   { provider: "workers-ai", id: "@cf/zai-org/glm-4.7-flash" },
   { provider: "workers-ai", id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it" },
+  { provider: "workers-ai", id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+  { provider: "workers-ai", id: "@cf/openai/gpt-oss-120b" },
 ];
 
 const OUT = join(import.meta.dirname, "out");
@@ -120,6 +122,7 @@ function rethrowLimits(err: unknown, candidate: Candidate): void {
   const text = String((err as { responseBody?: string })?.responseBody ?? "") + String(err);
   const e = err as { statusCode?: number };
   if (/free-models-per-day|daily.*limit/i.test(text)) throw new BudgetExhausted("OpenRouter daily free-model limit reached");
+  if (/\b4006\b|neurons|daily free allocation/i.test(text)) throw new ModelBusy(`Workers AI daily allocation used up (${candidate.id})`);
   if (e?.statusCode === 429 || /\b429\b|rate[- ]limit/i.test(text)) throw new ModelBusy(`${candidate.id} is rate-limited upstream`);
 }
 
