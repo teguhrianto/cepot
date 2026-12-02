@@ -74,7 +74,8 @@ async function runWriting(candidate: Candidate, model: LanguageModel, dir: strin
     if (candidate.provider === "openrouter") await spend();
     const started = Date.now();
     try {
-      const result = await generateText({ model, system: WRITING_SYSTEM, prompt: task.prompt, maxRetries: 0 });
+      // Explicit cap: some endpoints default to 256 output tokens, which truncates the samples.
+      const result = await generateText({ model, system: WRITING_SYSTEM, prompt: task.prompt, maxRetries: 0, maxOutputTokens: 4096 });
       const header = `# ${candidate.id} · ${task.id}\n\n_${Date.now() - started} ms · ${result.usage.outputTokens ?? "?"} output tokens_\n\n> ${task.prompt}\n\n---\n\n`;
       await writeFile(file, header + result.text + "\n\n---\n**Rating (1–5)** natural Indonesian: __ · would post it: __\n");
       console.log(`  ✓ writing ${task.id}`);
@@ -126,18 +127,52 @@ function rethrowLimits(err: unknown, candidate: Candidate): void {
   if (e?.statusCode === 429 || /\b429\b|rate[- ]limit/i.test(text)) throw new ModelBusy(`${candidate.id} is rate-limited upstream`);
 }
 
+/** Numbers sent as numeric strings ("3", "15000000") become numbers, as Cepot's tool schemas will accept. */
+function coerceNumbers(input: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(input).map(([k, v]) => [k, typeof v === "string" && /^\d+(\.\d+)?$/.test(v) ? Number(v) : v]),
+  );
+}
+
+const WRITE_TOOLS = new Set<ToolName>(["add_booking", "set_checklist_item", "record_payment", "schedule_content", "remember"]);
+
+interface ToolRecord {
+  pass: boolean;
+  ms: number;
+  expected: ToolName;
+  got?: ToolName | null;
+  input?: Record<string, unknown>;
+}
+
 async function summarize() {
-  const rows = ["| Model | Writing done | Tool turns passed | Avg tool latency |", "|---|---|---|---|"];
+  const rows = [
+    "| Model | Writing done | Tools: strict | Tools: lenient¹ | Looked up first² | Avg tool latency |",
+    "|---|---|---|---|---|---|",
+  ];
   for (const c of CANDIDATES) {
     const dir = join(OUT, slug(c.id));
     if (!existsSync(dir)) continue;
     const writing = (await readdir(dir)).filter((f) => f.startsWith("writing-")).length;
-    const toolFiles = existsSync(join(dir, "tools")) ? await readdir(join(dir, "tools")) : [];
-    const results = await Promise.all(toolFiles.map(async (f) => JSON.parse(await readFile(join(dir, "tools", f), "utf8")) as { pass: boolean; ms: number }));
-    const passed = results.filter((r) => r.pass).length;
-    const avg = results.length ? Math.round(results.reduce((s, r) => s + r.ms, 0) / results.length) : 0;
-    rows.push(`| ${c.id} | ${writing}/${WRITING_PROMPTS.length} | ${passed}/${results.length} (of ${TOOL_TURNS.length}) | ${avg} ms |`);
+    const toolFiles = existsSync(join(dir, "tools")) ? (await readdir(join(dir, "tools"))).sort() : [];
+    const results = await Promise.all(
+      toolFiles.map(async (f) => ({ n: Number(f.slice(0, 2)) - 1, r: JSON.parse(await readFile(join(dir, "tools", f), "utf8")) as ToolRecord })),
+    );
+    const strict = results.filter(({ r }) => r.pass).length;
+    const lenient = results.filter(({ n, r }) => {
+      if (r.pass) return true;
+      if (r.got !== r.expected || !r.input) return false;
+      const input = coerceNumbers(r.input);
+      return SCHEMAS[r.expected].safeParse(input).success && TOOL_TURNS[n]!.check(input);
+    }).length;
+    const lookedUp = results.filter(({ r }) => !r.pass && r.got === "list_bookings" && WRITE_TOOLS.has(r.expected)).length;
+    const avg = results.length ? Math.round(results.reduce((s, { r }) => s + r.ms, 0) / results.length) : 0;
+    rows.push(`| ${c.id} | ${writing}/${WRITING_PROMPTS.length} | ${strict}/${results.length} | ${lenient}/${results.length} | ${lookedUp} | ${avg} ms |`);
   }
+  rows.push(
+    "",
+    "¹ Strict, plus numbers sent as numeric strings accepted (Cepot's schemas will coerce them).",
+    "² Failed turns where the model called `list_bookings` before a write. In a multi-step agent loop this is often the right first step.",
+  );
   await writeFile(join(OUT, "summary.md"), rows.join("\n") + "\n");
   console.log("\n" + rows.join("\n"));
 }
