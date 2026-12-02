@@ -1,0 +1,26 @@
+{
+  "name": "cepot-spike",
+  "private": true,
+  "type": "module",
+  "description": "M0 throwaway spike: free-plan limits probe and model bake-off. Not part of Cepot.",
+  "scripts": {
+    "limits:deploy": "wrangler deploy -c limits/wrangler.jsonc",
+    "limits:tail": "wrangler tail cepot-spike --format json",
+    "bakeoff": "tsx --env-file=bakeoff/.env bakeoff/bakeoff.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.98",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@openrouter/ai-sdk-provider": "3.1.0",
+    "agents": "0.34.1",
+    "ai": "7.0.187",
+    "workers-ai-provider": "4.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "wrangler": "4.170.0"
+  }
+}

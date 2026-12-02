@@ -1,0 +1,12 @@
+{
+  // M0 throwaway spike. Deployed only to measure Free-plan limits, then deleted.
+  "name": "cepot-spike",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "SPIKE", "class_name": "SpikeAgent" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SpikeAgent"] }],
+  "observability": { "enabled": true }
+  // Secrets: OPENROUTER_API_KEY, PROBE_KEY
+}

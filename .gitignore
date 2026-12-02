@@ -8,3 +8,4 @@ spike/**/node_modules/
 
 # Original project brief: kept local, superseded by docs/superpowers/specs/
 serverless_ai_agent_project_brief.md
+spike/**/.env

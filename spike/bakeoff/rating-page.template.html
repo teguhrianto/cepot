@@ -1,0 +1,312 @@
+<title>Uji Tulisan Cepot</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+  /* Layout: one reading column; each sample is a sheet with its own rating strip pinned under the text. */
+  :root {
+    --bg: #f5f7f6;
+    --surface: #ffffff;
+    --ink: #17221f;
+    --muted: #5b6b66;
+    --line: #dbe3e0;
+    --accent: #0f5c55;
+    --accent-soft: #e2efec;
+    --gold: #b7791f;
+    --ok: #2f7d4f;
+    --warn: #a4471c;
+    --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1514; --surface: #17201e; --ink: #e6eeeb; --muted: #9aaba6; --line: #2a3734;
+      --accent: #5fc2b5; --accent-soft: #1d3330; --gold: #e0ad4f; --ok: #6cc28f; --warn: #f08a5d;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1514; --surface: #17201e; --ink: #e6eeeb; --muted: #9aaba6; --line: #2a3734;
+    --accent: #5fc2b5; --accent-soft: #1d3330; --gold: #e0ad4f; --ok: #6cc28f; --warn: #f08a5d;
+    color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.6; }
+  .wrap {
+    max-width: 760px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 28px 64px;
+    display: grid; gap: 28px;
+  }
+  h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+  h2 { font-size: 1.2rem; line-height: 1.3; font-weight: 700; margin: 0; text-wrap: balance; }
+  p { margin: 0; }
+  .intro { display: grid; gap: 12px; }
+  .intro p { color: var(--muted); max-width: 62ch; }
+  .scale { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 0.9rem; color: var(--muted); }
+  .scale b { color: var(--ink); }
+  .bar {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+    background: var(--bg); padding-block: 10px; border-bottom: 1px solid var(--line);
+  }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+  .progress { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sync { font-size: 0.85rem; color: var(--muted); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tab {
+    font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 999px; padding: 6px 14px;
+  }
+  .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+  .tab:focus-visible, .pick:focus-visible, button:focus-visible, textarea:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .task { display: grid; gap: 18px; }
+  .brief { background: var(--accent-soft); border-radius: 10px; padding: 14px 16px; font-size: 0.92rem; }
+  .brief span { display: block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+  .sheet { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: grid; min-width: 0; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .label { font-weight: 800; font-size: 1.05rem; }
+  .status { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  .status.done { color: var(--ok); }
+  .status.err { color: var(--warn); }
+  .text { padding: 16px 18px; min-width: 0; overflow-wrap: anywhere; max-height: 420px; overflow: hidden; position: relative; }
+  .text.open { max-height: none; }
+  .text:not(.open)::after { content: ""; position: absolute; inset: auto 0 0; height: 72px; background: linear-gradient(transparent, var(--surface)); }
+  .text h1, .text h2, .text h3, .text h4 { font-size: 1rem; margin: 1em 0 0.3em; }
+  .text p, .text ul, .text ol { margin: 0 0 0.7em; }
+  .text ul, .text ol { padding-left: 1.3em; }
+  .text table { border-collapse: collapse; font-size: 0.9rem; }
+  .text td, .text th { border: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
+  .text .tbl { overflow-x: auto; }
+  .more { font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--accent); background: none; border: 0; padding: 0 18px 12px; text-align: left; cursor: pointer; }
+  .rate { display: grid; gap: 12px; padding: 14px 18px 18px; border-top: 1px solid var(--line); }
+  .q { display: grid; gap: 6px; }
+  .q-title { font-size: 0.9rem; font-weight: 600; }
+  .picks { display: flex; gap: 8px; }
+  .pick {
+    font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer;
+    width: 44px; height: 44px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  .pick[aria-checked="true"] { background: var(--gold); border-color: var(--gold); color: var(--surface); }
+  textarea {
+    font: inherit; font-size: 0.92rem; width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical;
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--bg); color: var(--ink);
+  }
+  .export { display: grid; gap: 10px; }
+  .export textarea { min-height: 120px; font-size: 0.82rem; }
+  .export button {
+    justify-self: start; font: inherit; font-weight: 700; cursor: pointer;
+    border: 0; border-radius: 10px; padding: 10px 16px; background: var(--accent); color: var(--surface);
+  }
+  .hint { font-size: 0.85rem; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+  <header class="intro">
+    <h1>Uji Tulisan Cepot</h1>
+    <p>Ini tulisan contoh dari beberapa model AI untuk brand latihan "Teh Rina Umroh". Nama modelnya disembunyikan (A, B, C…) supaya penilaiannya adil. Baca tiap contoh, lalu beri dua nilai.</p>
+    <div class="scale"><span><b>1</b> kaku / aneh</span><span><b>3</b> lumayan, perlu banyak diedit</span><span><b>5</b> natural, siap posting</span></div>
+  </header>
+
+  <div class="bar">
+    <span class="progress" id="progress">0 dari 0 dinilai</span>
+    <span class="sync" id="sync">Menghubungkan penyimpanan…</span>
+  </div>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Tugas"></nav>
+  <main id="tasks"></main>
+
+  <section class="export" aria-labelledby="export-title">
+    <h2 id="export-title">Kirim hasil manual</h2>
+    <p class="hint">Nilai biasanya tersimpan otomatis. Kalau di atas tertulis "tidak tersimpan", salin teks ini dan kirim ke suami lewat chat.</p>
+    <textarea id="export" readonly aria-label="Ringkasan nilai"></textarea>
+    <button type="button" id="copy">Salin hasil</button>
+  </section>
+</div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script>
+(function () {
+  const DATA = JSON.parse(document.getElementById("data").textContent);
+  const QUESTIONS = [
+    { key: "natural", title: "Bahasa Indonesianya natural?" },
+    { key: "post", title: "Mau diposting (setelah sedikit edit)?" },
+  ];
+  const LOCAL_KEY = "cepot-rating-v1";
+  const ratings = {};      // sampleId -> { natural, post, note }
+  const saveState = {};    // sampleId -> "saving" | "saved" | "error"
+  const inflight = {};     // sampleId -> true while a write runs
+  const dirty = {};        // sampleId -> true if changed during a write
+  let db = null;
+  let dbOk = false;
+
+  try { Object.assign(ratings, JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}")); } catch (e) {}
+  function saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(ratings)); } catch (e) {} }
+
+  const allSamples = DATA.tasks.flatMap((t) => t.samples.map((s) => ({ ...s, task: t.id })));
+
+  function renderText(el, text) {
+    if (window.marked && window.DOMPurify) {
+      el.innerHTML = DOMPurify.sanitize(marked.parse(text));
+      el.querySelectorAll("table").forEach((t) => { const w = document.createElement("div"); w.className = "tbl"; t.replaceWith(w); w.appendChild(t); });
+    } else {
+      el.style.whiteSpace = "pre-wrap";
+      el.textContent = text;
+    }
+  }
+
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  function build() {
+    const tabs = document.getElementById("tabs");
+    const main = document.getElementById("tasks");
+    DATA.tasks.forEach((task, i) => {
+      const tab = el("button", "tab", task.title.split(" · ")[0]);
+      tab.type = "button"; tab.id = "tab-" + task.id; tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", "panel-" + task.id);
+      tab.addEventListener("click", () => select(task.id));
+      tabs.appendChild(tab);
+
+      const panel = el("section", "task"); panel.id = "panel-" + task.id; panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", "tab-" + task.id);
+      panel.appendChild(el("h2", null, task.title));
+      const brief = el("div", "brief"); brief.appendChild(el("span", null, "Permintaan ke AI")); brief.appendChild(document.createTextNode(task.prompt));
+      panel.appendChild(brief);
+
+      task.samples.forEach((s) => {
+        const sheet = el("article", "sheet"); sheet.id = "sheet-" + s.id;
+        const head = el("div", "sheet-head");
+        head.appendChild(el("span", "label", "Contoh " + s.label));
+        const status = el("span", "status"); status.id = "status-" + s.id; head.appendChild(status);
+        sheet.appendChild(head);
+
+        const text = el("div", "text"); renderText(text, s.text); sheet.appendChild(text);
+        const more = el("button", "more", "Tampilkan semua ▾"); more.type = "button";
+        more.addEventListener("click", () => { const open = text.classList.toggle("open"); more.textContent = open ? "Ringkas ▴" : "Tampilkan semua ▾"; });
+        sheet.appendChild(more);
+
+        const rate = el("div", "rate");
+        QUESTIONS.forEach((q) => {
+          const box = el("div", "q");
+          const title = el("span", "q-title", q.title); title.id = "q-" + s.id + "-" + q.key; box.appendChild(title);
+          const picks = el("div", "picks"); picks.setAttribute("role", "radiogroup"); picks.setAttribute("aria-labelledby", title.id);
+          for (let v = 1; v <= 5; v++) {
+            const b = el("button", "pick", String(v)); b.type = "button"; b.id = "pick-" + s.id + "-" + q.key + "-" + v;
+            b.setAttribute("role", "radio"); b.dataset.sample = s.id; b.dataset.q = q.key; b.dataset.v = String(v);
+            b.addEventListener("click", () => setRating(s.id, q.key, v));
+            picks.appendChild(b);
+          }
+          box.appendChild(picks); rate.appendChild(box);
+        });
+        const note = el("textarea"); note.id = "note-" + s.id; note.placeholder = "Catatan (opsional): apa yang kurang pas?";
+        note.setAttribute("aria-label", "Catatan untuk contoh " + s.label);
+        note.addEventListener("change", () => setRating(s.id, "note", note.value.trim()));
+        rate.appendChild(note);
+        sheet.appendChild(rate);
+        panel.appendChild(sheet);
+      });
+      main.appendChild(panel);
+      if (i === 0) select(task.id);
+    });
+    document.getElementById("copy").addEventListener("click", copyExport);
+    refresh();
+  }
+
+  function select(id) {
+    DATA.tasks.forEach((t) => {
+      const on = t.id === id;
+      document.getElementById("tab-" + t.id).setAttribute("aria-selected", String(on));
+      document.getElementById("panel-" + t.id).hidden = !on;
+    });
+  }
+
+  function isDone(r) { return r && r.natural && r.post; }
+
+  function refresh() {
+    allSamples.forEach((s) => {
+      const r = ratings[s.id] || {};
+      QUESTIONS.forEach((q) => {
+        for (let v = 1; v <= 5; v++) {
+          const b = document.getElementById("pick-" + s.id + "-" + q.key + "-" + v);
+          if (b) b.setAttribute("aria-checked", String(r[q.key] === v));
+        }
+      });
+      const note = document.getElementById("note-" + s.id);
+      if (note && document.activeElement !== note) note.value = r.note || "";
+      const status = document.getElementById("status-" + s.id);
+      const st = saveState[s.id];
+      status.className = "status" + (st === "error" ? " err" : isDone(r) ? " done" : "");
+      status.textContent = st === "saving" ? "Menyimpan…" : st === "error" ? "Tidak tersimpan" : isDone(r) ? "Sudah dinilai ✓" : "Belum dinilai";
+    });
+    const done = allSamples.filter((s) => isDone(ratings[s.id])).length;
+    document.getElementById("progress").textContent = done + " dari " + allSamples.length + " dinilai";
+    document.getElementById("export").value = allSamples
+      .filter((s) => ratings[s.id])
+      .map((s) => { const r = ratings[s.id]; return s.id + ": natural " + (r.natural || "-") + ", posting " + (r.post || "-") + (r.note ? ", catatan: " + r.note : ""); })
+      .join("\n");
+  }
+
+  function setRating(id, key, value) {
+    ratings[id] = { ...(ratings[id] || {}), [key]: value };
+    saveLocal();
+    persist(id);
+    refresh();
+  }
+
+  async function persist(id) {
+    if (!dbOk) return;
+    if (inflight[id]) { dirty[id] = true; return; }
+    inflight[id] = true; saveState[id] = "saving"; refresh();
+    try {
+      const r = ratings[id];
+      await db.collection("ratings").doc(id).set({ natural: r.natural || null, post: r.post || null, note: r.note || "", updatedAt: new Date().toISOString() });
+      saveState[id] = "saved";
+    } catch (e) {
+      saveState[id] = "error";
+      document.getElementById("sync").textContent = "Nilai tidak tersimpan. Pakai \"Salin hasil\" di bawah.";
+    } finally {
+      inflight[id] = false;
+      if (dirty[id]) { dirty[id] = false; persist(id); }
+      refresh();
+    }
+  }
+
+  async function copyExport() {
+    const area = document.getElementById("export");
+    try { await navigator.clipboard.writeText(area.value); document.getElementById("copy").textContent = "Tersalin ✓"; }
+    catch (e) { area.focus(); area.select(); document.getElementById("copy").textContent = "Pilih semua lalu salin"; }
+  }
+
+  build();
+
+  const sync = document.getElementById("sync");
+  const timer = setTimeout(() => { if (!dbOk) sync.textContent = "Penyimpanan tidak tersedia. Nilai tetap ada di perangkat ini; kirim lewat \"Salin hasil\"."; }, 10000);
+  (async () => {
+    try {
+      db = window.claude && window.claude.use ? await window.claude.use("db") : null;
+    } catch (e) { db = null; }
+    if (!db) { clearTimeout(timer); sync.textContent = "Penyimpanan tidak tersedia. Nilai tetap ada di perangkat ini; kirim lewat \"Salin hasil\"."; return; }
+    db.collection("ratings").onSnapshot((snap) => {
+      clearTimeout(timer);
+      dbOk = true;
+      sync.textContent = "Nilai tersimpan otomatis.";
+      snap.docs.forEach((d) => {
+        if (inflight[d.id]) return;
+        const v = d.data();
+        if (v) ratings[d.id] = { natural: v.natural || undefined, post: v.post || undefined, note: v.note || "" };
+      });
+      // Push anything rated offline before the store connected.
+      allSamples.forEach((s) => { if (ratings[s.id] && !snap.docs.some((d) => d.id === s.id)) persist(s.id); });
+      saveLocal();
+      refresh();
+    }, () => {
+      clearTimeout(timer);
+      sync.textContent = "Nilai tidak bisa disimpan online. Pakai \"Salin hasil\" di bawah.";
+    });
+  })();
+})();
+</script>
