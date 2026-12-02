@@ -1,6 +1,8 @@
 import { Agent } from "agents";
 import { runMigrations } from "../db/migrations";
-import type { ParsedUpdate } from "../telegram/types";
+import { TelegramApiError } from "../telegram/client";
+import { splitMessage } from "../telegram/format";
+import type { ParsedUpdate, TextUpdate } from "../telegram/types";
 import { COPY } from "./copy";
 import { createDeps, type AgentDeps } from "./deps";
 
@@ -37,28 +39,51 @@ export class CepotAgent extends Agent<Env> {
     return "queued";
   }
 
-  /** Queued turn. Throws on Telegram errors so the SDK queue retries. */
+  /**
+   * Queued turn. The reply is generated once and stored before sending; parts already sent are
+   * counted, so a retry resumes where it stopped. A Telegram 429 reschedules the turn after
+   * `retry_after`; other Telegram errors are thrown so the SDK queue retries.
+   */
   async handleTurn(update: ParsedUpdate): Promise<void> {
     if (update.kind === "ignored") return;
     const sql = this.ctx.storage.sql;
-    const state = sql
-      .exec<{ replied_at: number | null }>("SELECT replied_at FROM processed_updates WHERE update_id = ?", update.updateId)
+    const progress = sql
+      .exec<{ replied_at: number | null; sent_chunks: number }>(
+        "SELECT replied_at, sent_chunks FROM processed_updates WHERE update_id = ?",
+        update.updateId,
+      )
       .toArray()[0];
-    if (state?.replied_at != null) return;
+    if (progress?.replied_at != null) return;
 
-    if (update.kind === "unsupported") {
-      await this.d.telegram.sendMessage(update.chatId, COPY.unsupported);
-    } else {
-      const alreadyStored =
-        sql.exec("SELECT 1 FROM messages WHERE update_id = ? AND role = 'user'", update.updateId).toArray().length > 0;
-      if (!alreadyStored) this.storeMessage(update.chatId, "user", update.text, update.updateId);
-      await this.d.telegram.sendChatAction(update.chatId, "typing");
-      const reply = await this.d.reply(update);
-      await this.d.telegram.sendMessage(update.chatId, reply);
-      this.storeMessage(update.chatId, "assistant", reply, update.updateId);
+    const reply = update.kind === "unsupported" ? COPY.unsupported : await this.replyFor(update);
+    const chunks = splitMessage(reply);
+    for (let i = progress?.sent_chunks ?? 0; i < chunks.length; i++) {
+      try {
+        await this.d.telegram.sendMessage(update.chatId, chunks[i]!);
+      } catch (err) {
+        if (err instanceof TelegramApiError && err.retryAfter !== undefined) {
+          await this.schedule(err.retryAfter + 1, "handleTurn", update);
+          return;
+        }
+        throw err;
+      }
+      sql.exec("UPDATE processed_updates SET sent_chunks = ? WHERE update_id = ?", i + 1, update.updateId);
     }
 
     sql.exec("UPDATE processed_updates SET replied_at = ? WHERE update_id = ?", this.d.now(), update.updateId);
+  }
+
+  /** Stores the user message and returns the reply, generating it only if no earlier attempt did. */
+  private async replyFor(update: TextUpdate): Promise<string> {
+    this.storeMessage(update.chatId, "user", update.text, update.updateId);
+    const stored = this.ctx.storage.sql
+      .exec<{ text: string }>("SELECT text FROM messages WHERE update_id = ? AND role = 'assistant'", update.updateId)
+      .toArray()[0];
+    if (stored) return stored.text;
+    await this.d.telegram.sendChatAction(update.chatId, "typing");
+    const reply = await this.d.reply(update);
+    this.storeMessage(update.chatId, "assistant", reply, update.updateId);
+    return reply;
   }
 
   /** Daily: forget update IDs older than 7 days (Telegram never retries that late). */
@@ -70,8 +95,9 @@ export class CepotAgent extends Agent<Env> {
   }
 
   private storeMessage(chatId: number, role: "user" | "assistant", text: string, updateId: number): void {
+    // UNIQUE (update_id, role): a retried turn never stores the same message twice.
     this.ctx.storage.sql.exec(
-      "INSERT INTO messages (chat_id, role, text, update_id, created_at) VALUES (?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO messages (chat_id, role, text, update_id, created_at) VALUES (?, ?, ?, ?, ?)",
       chatId,
       role,
       text,

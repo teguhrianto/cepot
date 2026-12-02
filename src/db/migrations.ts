@@ -3,7 +3,8 @@ export const MIGRATIONS: string[] = [
   `CREATE TABLE processed_updates (
      update_id INTEGER PRIMARY KEY,
      received_at INTEGER NOT NULL,
-     replied_at INTEGER
+     replied_at INTEGER,
+     sent_chunks INTEGER NOT NULL DEFAULT 0
    );
    CREATE TABLE messages (
      id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -11,7 +12,8 @@ export const MIGRATIONS: string[] = [
      role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
      text TEXT NOT NULL,
      update_id INTEGER,
-     created_at INTEGER NOT NULL
+     created_at INTEGER NOT NULL,
+     UNIQUE (update_id, role)
    );
    CREATE INDEX messages_chat ON messages (chat_id, id);`,
 ];

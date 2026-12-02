@@ -18,27 +18,38 @@ function textUpdate(updateId: number, text = "a<b"): ParsedUpdate {
   return { kind: "text", updateId, chatId: 111, chatType: "private", fromId: 111, messageId: 1, text };
 }
 
-/** Fake deps: records sends; `failSends` makes the first N sendMessage calls throw a 500. */
-function fakeDeps(failSends = 0) {
+interface FakeOptions {
+  /** 1-based sendMessage call numbers that throw `error` instead of sending. */
+  fail?: number[];
+  error?: () => Error;
+  reply?: (text: string) => string;
+}
+
+/** Fake deps: records successful sends and counts reply generations. */
+function fakeDeps({ fail = [], error, reply }: FakeOptions = {}) {
   const sent: Array<[number, string]> = [];
-  let failures = failSends;
+  let calls = 0;
+  const counters = { replies: 0 };
   const deps: AgentDeps = {
     telegram: {
       async sendMessage(chatId, html) {
-        if (failures > 0) {
-          failures--;
-          throw new TelegramApiError("sendMessage", 500, "Internal Server Error");
-        }
+        calls++;
+        if (fail.includes(calls)) throw error?.() ?? new TelegramApiError("sendMessage", 500, "Internal Server Error");
         sent.push([chatId, html]);
       },
       async sendChatAction() {},
       async setWebhook() {},
     },
-    reply: async (update) => COPY.echo(update.text),
+    reply: async (update) => {
+      counters.replies++;
+      return reply ? reply(update.text) : COPY.echo(update.text);
+    },
     now: () => NOW,
   };
-  return { deps, sent };
+  return { deps, sent, counters };
 }
+
+const LONG_REPLY = () => "A".repeat(3000) + "\n" + "B".repeat(3000);
 
 function count(state: DurableObjectState, query: string, ...args: SqlStorageValue[]): number {
   return Number(state.storage.sql.exec<{ n: number }>(query, ...args).one().n);
@@ -100,7 +111,7 @@ describe("CepotAgent", () => {
 
   it("rethrows Telegram errors so the queue retries, without marking the update replied", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
-      agent.deps = fakeDeps(1).deps;
+      agent.deps = fakeDeps({ fail: [1] }).deps;
       await agent.receiveUpdate(textUpdate(5));
       await expect(agent.handleTurn(textUpdate(5))).rejects.toBeInstanceOf(TelegramApiError);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates WHERE update_id = 5 AND replied_at IS NULL")).toBe(1);
@@ -109,13 +120,52 @@ describe("CepotAgent", () => {
 
   it("does not store the user message twice when a failed turn is retried", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
-      const { deps, sent } = fakeDeps(1);
+      const { deps, sent } = fakeDeps({ fail: [1] });
       agent.deps = deps;
       await agent.receiveUpdate(textUpdate(6));
       await agent.handleTurn(textUpdate(6)).catch(() => {});
       await agent.handleTurn(textUpdate(6));
       expect(sent).toHaveLength(1);
       expect(count(state, "SELECT COUNT(*) AS n FROM messages WHERE update_id = 6 AND role = 'user'")).toBe(1);
+    });
+  });
+
+  it("resumes a multi-part reply after a failed part without re-sending earlier parts", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent) => {
+      const { deps, sent } = fakeDeps({ fail: [2], reply: LONG_REPLY });
+      agent.deps = deps;
+      await agent.receiveUpdate(textUpdate(20));
+      await expect(agent.handleTurn(textUpdate(20))).rejects.toBeInstanceOf(TelegramApiError);
+      await agent.handleTurn(textUpdate(20));
+      expect(sent.map(([, text]) => text[0])).toEqual(["A", "B"]);
+    });
+  });
+
+  it("generates the reply once even when sending is retried", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent) => {
+      const { deps, counters } = fakeDeps({ fail: [1] });
+      agent.deps = deps;
+      await agent.receiveUpdate(textUpdate(21));
+      await agent.handleTurn(textUpdate(21)).catch(() => {});
+      await agent.handleTurn(textUpdate(21));
+      expect(counters.replies).toBe(1);
+    });
+  });
+
+  it("on a 429 waits retry_after via a schedule instead of failing the turn", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const { deps, sent } = fakeDeps({
+        fail: [1],
+        error: () => new TelegramApiError("sendMessage", 429, "Too Many Requests", 3),
+      });
+      agent.deps = deps;
+      await agent.receiveUpdate(textUpdate(22));
+      await agent.handleTurn(textUpdate(22)); // resolves: rescheduled, not thrown
+      expect(sent).toHaveLength(0);
+      expect(agent.getSchedules().some((s) => s.callback === "handleTurn")).toBe(true);
+      expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates WHERE update_id = 22 AND replied_at IS NULL")).toBe(1);
+      await agent.handleTurn(textUpdate(22)); // the scheduled retry
+      expect(sent).toHaveLength(1);
     });
   });
 
