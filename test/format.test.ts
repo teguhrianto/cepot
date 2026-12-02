@@ -36,6 +36,32 @@ describe("splitMessage", () => {
     expect(chunks.some((c) => /<[^>]*$/.test(c))).toBe(false);
   });
 
+  it("never produces empty or whitespace-only chunks", () => {
+    expect(splitMessage("a".repeat(4096) + "\n")).toEqual(["a".repeat(4096)]);
+    expect(splitMessage("a".repeat(4096) + " ")).toEqual(["a".repeat(4096)]);
+    const chunks = splitMessage("\n".repeat(10) + "b".repeat(5000));
+    expect(chunks.every((c) => c.trim() !== "")).toBe(true);
+  });
+
+  it("never cuts an HTML entity in half", () => {
+    const text = "xx&lt;".repeat(900); // 4096 % 6 = 4, so a naive hard cut lands inside "&lt;"
+    const chunks = splitMessage(text);
+    expect(chunks.join("")).toBe(text);
+    expect(chunks.some((c) => /&[^;]*$/.test(c))).toBe(false);
+  });
+
+  it("never cuts an emoji (surrogate pair) in half", () => {
+    const text = "a" + "😀".repeat(3000);
+    const chunks = splitMessage(text);
+    expect(chunks.join("")).toBe(text);
+    expect(chunks.some((c) => /[\uD800-\uDBFF]$/.test(c))).toBe(false);
+  });
+
+  it("does not send a tiny first chunk just because a newline comes early", () => {
+    const chunks = splitMessage("Cepot aktif ✅\nKamu menulis: " + "kata ".repeat(1000));
+    expect(chunks[0]!.length).toBeGreaterThanOrEqual(2048);
+  });
+
   it("respects a custom limit", () => {
     expect(splitMessage("aa bb cc", 5)).toEqual(["aa bb", "cc"]);
   });
