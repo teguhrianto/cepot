@@ -182,6 +182,26 @@ describe("CepotAgent", () => {
     });
   });
 
+  it("stores history as the plain text people saw, keeping the reply's HTML for re-sending", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const { deps, sent } = fakeDeps({ fail: [1] });
+      agent.deps = deps;
+      await agent.receiveUpdate(textUpdate(24));
+      await agent.handleTurn(textUpdate(24)).catch(() => {});
+      await agent.handleTurn(textUpdate(24));
+      const rows = state.storage.sql
+        .exec<{ role: string; text: string; html: string | null }>(
+          "SELECT role, text, html FROM messages WHERE update_id = 24 ORDER BY role DESC",
+        )
+        .toArray();
+      expect(rows).toEqual([
+        { role: "user", text: "a<b", html: null },
+        { role: "assistant", text: "Cepot aktif ✅\nKamu menulis: a<b", html: "Cepot aktif ✅\nKamu menulis: a&lt;b" },
+      ]);
+      expect(sent).toEqual([[111, "Cepot aktif ✅\nKamu menulis: a&lt;b"]]);
+    });
+  });
+
   it("still replies when the typing indicator fails", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent) => {
       const { deps, sent } = fakeDeps({ typingFails: true });

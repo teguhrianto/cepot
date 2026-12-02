@@ -10,7 +10,8 @@ export const MIGRATIONS: string[] = [
      id INTEGER PRIMARY KEY AUTOINCREMENT,
      chat_id INTEGER NOT NULL,
      role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
-     text TEXT NOT NULL,
+     text TEXT NOT NULL, -- plain text as the person saw it (model history)
+     html TEXT,          -- assistant only: exact Telegram HTML, for re-sending
      update_id INTEGER,
      created_at INTEGER NOT NULL,
      UNIQUE (update_id, role)

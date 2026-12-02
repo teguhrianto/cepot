@@ -1,7 +1,7 @@
 import { Agent } from "agents";
 import { runMigrations } from "../db/migrations";
 import { TelegramApiError } from "../telegram/client";
-import { splitMessage } from "../telegram/format";
+import { htmlToPlain, splitMessage } from "../telegram/format";
 import type { ParsedUpdate, TextUpdate } from "../telegram/types";
 import { COPY } from "./copy";
 import { createDeps, type AgentDeps } from "./deps";
@@ -73,18 +73,18 @@ export class CepotAgent extends Agent<Env> {
     sql.exec("UPDATE processed_updates SET replied_at = ? WHERE update_id = ?", this.d.now(), update.updateId);
   }
 
-  /** Stores the user message and returns the reply, generating it only if no earlier attempt did. */
+  /** Stores the user message and returns the reply's HTML, generating it only if no earlier attempt did. */
   private async replyFor(update: TextUpdate): Promise<string> {
     this.storeMessage(update.chatId, "user", update.text, update.updateId);
     const stored = this.ctx.storage.sql
-      .exec<{ text: string }>("SELECT text FROM messages WHERE update_id = ? AND role = 'assistant'", update.updateId)
+      .exec<{ html: string }>("SELECT html FROM messages WHERE update_id = ? AND role = 'assistant'", update.updateId)
       .toArray()[0];
-    if (stored) return stored.text;
+    if (stored) return stored.html;
     // Cosmetic: a failed typing indicator must not cost the reply.
     await this.d.telegram.sendChatAction(update.chatId, "typing").catch(() => {});
-    const reply = await this.d.reply(update);
-    this.storeMessage(update.chatId, "assistant", reply, update.updateId);
-    return reply;
+    const html = await this.d.reply(update);
+    this.storeMessage(update.chatId, "assistant", htmlToPlain(html), update.updateId, html);
+    return html;
   }
 
   /** Daily: forget update IDs older than 7 days (Telegram never retries that late). */
@@ -95,13 +95,21 @@ export class CepotAgent extends Agent<Env> {
     );
   }
 
-  private storeMessage(chatId: number, role: "user" | "assistant", text: string, updateId: number): void {
+  /** `text` is plain text as seen; `html` is kept for assistant replies only. */
+  private storeMessage(
+    chatId: number,
+    role: "user" | "assistant",
+    text: string,
+    updateId: number,
+    html: string | null = null,
+  ): void {
     // UNIQUE (update_id, role): a retried turn never stores the same message twice.
     this.ctx.storage.sql.exec(
-      "INSERT OR IGNORE INTO messages (chat_id, role, text, update_id, created_at) VALUES (?, ?, ?, ?, ?)",
+      "INSERT OR IGNORE INTO messages (chat_id, role, text, html, update_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       chatId,
       role,
       text,
+      html,
       updateId,
       this.d.now(),
     );
