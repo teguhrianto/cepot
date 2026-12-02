@@ -28,11 +28,13 @@ Then:
    ```bash
    npm run setup
    ```
-   It asks for the bot token, your user ID and optional helper IDs. Then it:
+   It asks for the bot token, your user ID, optional helper IDs and an optional [OpenRouter](https://openrouter.ai) key (press Enter to skip; the free Workers AI models work without it). Then it:
    - deploys the Worker to your account
    - uploads the secrets
    - registers the Telegram webhook
    - sends you "Cepot sudah terpasang ✅"
+
+Other providers are optional secrets, set with `npx wrangler secret put <NAME>`: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `OPENAI_COMPATIBLE_BASE_URL` (with `OPENAI_COMPATIBLE_API_KEY` and `OPENAI_COMPATIBLE_FREE`). Paid providers are only used when `ALLOW_PAID_MODELS` is `true`. `OPENROUTER_DAILY_CAP` defaults to 50 (use 1000 after a purchase of $10 or more on OpenRouter). See `.dev.vars.example`.
 
 Only the owner and helpers you list get replies, and only in private chats. Everyone else is ignored.
 

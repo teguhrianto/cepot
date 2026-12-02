@@ -11,6 +11,9 @@ const config: CepotConfig = {
   ownerId: 111,
   helperIds: [222],
   telegramApiBase: "http://telegram.invalid",
+  providerKeys: {},
+  allowPaidModels: false,
+  openRouterDailyCap: 50,
 };
 
 function text(fromId: number, chatType: "private" | "group" = "private"): ParsedUpdate {

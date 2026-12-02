@@ -2,6 +2,8 @@ export interface SetupAnswers {
   botToken: string;
   ownerId: string;
   helperIds: string;
+  /** Optional. Workers AI works without it. */
+  openRouterKey?: string;
 }
 
 export interface SetupPlan {
@@ -27,6 +29,7 @@ export function deployFailureHint(output: string): string | null {
 }
 
 const BOT_TOKEN = /^\d+:[A-Za-z0-9_-]{30,}$/;
+const OPENROUTER_KEY = /^sk-or-\S+$/;
 const TELEGRAM_ID = /^\d{1,15}$/;
 
 /** Validates answers and decides every secret. Pure: the I/O lives in setup.ts. */
@@ -50,6 +53,11 @@ export function buildSetupPlan(answers: SetupAnswers, randomToken: () => string)
     throw new Error(`Helper ID "${badHelper}" must be a numeric Telegram user ID.`);
   }
 
+  const openRouterKey = answers.openRouterKey?.trim() ?? "";
+  if (openRouterKey !== "" && !OPENROUTER_KEY.test(openRouterKey)) {
+    throw new Error("That OpenRouter key doesn't look right. It should start with sk-or- (leave it blank to skip).");
+  }
+
   const webhookPathSecret = randomToken();
   return {
     secrets: {
@@ -58,6 +66,7 @@ export function buildSetupPlan(answers: SetupAnswers, randomToken: () => string)
       WEBHOOK_PATH_SECRET: webhookPathSecret,
       OWNER_TELEGRAM_ID: ownerId,
       HELPER_TELEGRAM_IDS: helpers.join(","),
+      ...(openRouterKey !== "" ? { OPENROUTER_API_KEY: openRouterKey } : {}),
     },
     webhookPath: `/telegram/${webhookPathSecret}`,
   };

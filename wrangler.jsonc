@@ -8,10 +8,14 @@
     "bindings": [{ "name": "CEPOT", "class_name": "CepotAgent" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CepotAgent"] }],
+  "ai": { "binding": "AI" },
   // Invocation logs record request URLs, and the webhook URL contains WEBHOOK_PATH_SECRET,
   // so they stay off. Our own console logs (which never contain secrets) are kept.
   "observability": { "enabled": true, "logs": { "invocation_logs": false } }
   // Secrets (set with `npm run setup` or `wrangler secret put`):
   // TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, WEBHOOK_PATH_SECRET,
   // OWNER_TELEGRAM_ID, HELPER_TELEGRAM_IDS
+  // Optional secrets: OPENROUTER_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY,
+  // OPENAI_COMPATIBLE_BASE_URL, OPENAI_COMPATIBLE_API_KEY, OPENAI_COMPATIBLE_FREE,
+  // ALLOW_PAID_MODELS, OPENROUTER_DAILY_CAP
 }
