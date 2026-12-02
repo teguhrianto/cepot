@@ -72,12 +72,12 @@ async function runWriting(candidate: Candidate, model: LanguageModel, dir: strin
     if (candidate.provider === "openrouter") await spend();
     const started = Date.now();
     try {
-      const result = await generateText({ model, system: WRITING_SYSTEM, prompt: task.prompt });
+      const result = await generateText({ model, system: WRITING_SYSTEM, prompt: task.prompt, maxRetries: 0 });
       const header = `# ${candidate.id} · ${task.id}\n\n_${Date.now() - started} ms · ${result.usage.outputTokens ?? "?"} output tokens_\n\n> ${task.prompt}\n\n---\n\n`;
       await writeFile(file, header + result.text + "\n\n---\n**Rating (1–5)** natural Indonesian: __ · would post it: __\n");
       console.log(`  ✓ writing ${task.id}`);
     } catch (err) {
-      if (isRateLimit(err)) throw new BudgetExhausted(`rate limited on ${candidate.id}`);
+      rethrowLimits(err, candidate);
       await writeFile(file, `# ${candidate.id} · ${task.id}\n\nERROR: ${String(err).slice(0, 500)}\n`);
       console.log(`  ✗ writing ${task.id}: ${String(err).slice(0, 120)}`);
     }
@@ -94,14 +94,14 @@ async function runTools(candidate: Candidate, model: LanguageModel, dir: string,
     const started = Date.now();
     let record: Record<string, unknown>;
     try {
-      const result = await generateText({ model, system: TOOL_SYSTEM, prompt: turn.message, tools: TOOLS });
+      const result = await generateText({ model, system: TOOL_SYSTEM, prompt: turn.message, tools: TOOLS, maxRetries: 0 });
       const call = result.toolCalls[0];
       const input = (call?.input ?? {}) as Record<string, unknown>;
       const schemaOk = call ? SCHEMAS[call.toolName as ToolName]?.safeParse(input).success === true : false;
       const pass = call?.toolName === turn.tool && schemaOk && turn.check(input);
       record = { message: turn.message, expected: turn.tool, got: call?.toolName ?? null, input, schemaOk, pass, ms: Date.now() - started, text: result.text.slice(0, 200) };
     } catch (err) {
-      if (isRateLimit(err)) throw new BudgetExhausted(`rate limited on ${candidate.id}`);
+      rethrowLimits(err, candidate);
       record = { message: turn.message, expected: turn.tool, pass: false, error: String(err).slice(0, 300), ms: Date.now() - started };
     }
     await writeFile(file, JSON.stringify(record, null, 2));
@@ -109,9 +109,18 @@ async function runTools(candidate: Candidate, model: LanguageModel, dir: string,
   }
 }
 
-function isRateLimit(err: unknown): boolean {
-  const e = err as { statusCode?: number; status?: number };
-  return e?.statusCode === 429 || e?.status === 429 || /\b429\b|rate limit/i.test(String(err));
+/** A model that is temporarily unavailable: skip it for this run, leaving its outputs unwritten so a later run retries. */
+class ModelBusy extends Error {}
+
+/**
+ * OpenRouter's own daily free-model cap stops the whole run. An upstream provider rate-limiting one
+ * model only skips that model. Any other error is recorded as that test's result.
+ */
+function rethrowLimits(err: unknown, candidate: Candidate): void {
+  const text = String((err as { responseBody?: string })?.responseBody ?? "") + String(err);
+  const e = err as { statusCode?: number };
+  if (/free-models-per-day|daily.*limit/i.test(text)) throw new BudgetExhausted("OpenRouter daily free-model limit reached");
+  if (e?.statusCode === 429 || /\b429\b|rate[- ]limit/i.test(text)) throw new ModelBusy(`${candidate.id} is rate-limited upstream`);
 }
 
 async function summarize() {
@@ -140,8 +149,13 @@ async function main() {
       const dir = join(OUT, slug(candidate.id));
       await mkdir(dir, { recursive: true });
       const model = modelFor(candidate);
-      await runWriting(candidate, model, dir, spend);
-      await runTools(candidate, model, dir, spend);
+      try {
+        await runWriting(candidate, model, dir, spend);
+        await runTools(candidate, model, dir, spend);
+      } catch (err) {
+        if (!(err instanceof ModelBusy)) throw err;
+        console.log(`  ⏭  ${err.message}; skipping it this run (unfinished outputs will be retried next run)`);
+      }
     }
   } catch (err) {
     if (!(err instanceof BudgetExhausted)) throw err;
