@@ -77,6 +77,16 @@ describe("worker routing", () => {
     expect(await processedRows(update.update_id)).toBe(1);
   });
 
+  it.each([
+    ["an edited message", (id: number) => ({ update_id: id, edited_message: { message_id: 1, from: { id: 111 }, chat: { id: 111, type: "private" }, date: 1, text: "x" } })],
+    ["a callback query", (id: number) => ({ update_id: id, callback_query: { id: "q", from: { id: 111 }, data: "ya" } })],
+    ["a stranger's photo", (id: number) => ({ update_id: id, message: { message_id: 1, from: { id: 999 }, chat: { id: 999, type: "private" }, date: 1, photo: [{ file_id: "f" }] } })],
+  ])("%s returns 200 and never reaches the agent", async (_label, make) => {
+    const update = make(nextUpdateId++);
+    expect((await post(update)).status).toBe(200);
+    expect(await processedRows(update.update_id)).toBe(0);
+  });
+
   it("fails closed with 500 when the owner ID is missing, logging only the variable name", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const badEnv = { ...env, OWNER_TELEGRAM_ID: "" } as Env;

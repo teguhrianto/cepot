@@ -57,6 +57,14 @@ describe("buildSetupPlan", () => {
   });
 
   it("never puts the bot token in an error message", () => {
-    expect(() => buildSetupPlan({ botToken: TOKEN, ownerId: "x", helperIds: "" }, randomToken)).not.toThrow(TOKEN);
+    const almostToken = "123456789:tooShortToBeReal";
+    let message = "";
+    try {
+      buildSetupPlan({ botToken: almostToken, ownerId: "111", helperIds: "" }, randomToken);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/bot token/i);
+    expect(message).not.toContain(almostToken);
   });
 });

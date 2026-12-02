@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 import { COPY } from "../src/agent/copy";
 import type { AgentDeps } from "../src/agent/deps";
@@ -210,6 +210,17 @@ describe("CepotAgent", () => {
       await agent.handleTurn(textUpdate(23));
       expect(sent).toHaveLength(1);
     });
+  });
+
+  it("a queued update is actually delivered to handleTurn by the SDK queue", async () => {
+    const agentStub = stub();
+    const { deps, sent } = fakeDeps();
+    await runInDurableObject(agentStub, async (agent: CepotAgent) => {
+      agent.deps = deps;
+      expect(await agent.receiveUpdate(textUpdate(25, "lewat antrean"))).toBe("queued");
+    });
+    for (let i = 0; i < 5 && sent.length === 0; i++) await runDurableObjectAlarm(agentStub);
+    expect(sent).toEqual([[111, "Cepot aktif ✅\nKamu menulis: lewat antrean"]]);
   });
 
   it("cleanup removes processed updates older than 7 days", async () => {
