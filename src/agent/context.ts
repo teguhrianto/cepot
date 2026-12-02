@@ -1,0 +1,75 @@
+import type { ModelMessage } from "ai";
+import type { HistoryStore } from "../history/store";
+import type { Memory, MemoryScope, MemoryStore } from "../memory/store";
+import { COPY } from "./copy";
+
+/** How many stored messages (after the summary) go into a turn's prompt. */
+export const RECENT_MESSAGES = 10;
+/** Cap on the memory lines in the system prompt: about 1,400 tokens at 3.5 chars/token. */
+export const MEMORY_BLOCK_MAX_CHARS = 5000;
+
+const ELLIPSIS = "…";
+
+/** One memory per line (`#id text`); newlines in the text are flattened so a memory cannot fake a section. */
+function memoryLine(m: Memory): string {
+  return `#${m.id} ${m.text.replace(/\s+/g, " ").trim()}`;
+}
+
+/**
+ * Join whole memory lines (newline-separated) while they fit under `max` chars, so the block never exceeds it.
+ * A first line that alone exceeds the cap is truncated with an ellipsis rather than dropped.
+ */
+function capLines(lines: string[], max: number): string {
+  const out: string[] = [];
+  let length = 0;
+  for (const line of lines) {
+    const added = (out.length > 0 ? 1 : 0) + line.length;
+    if (length + added > max) {
+      if (out.length === 0) out.push(line.slice(0, max - ELLIPSIS.length) + ELLIPSIS);
+      break;
+    }
+    out.push(line);
+    length += added;
+  }
+  return out.join("\n");
+}
+
+/**
+ * Build the prompt for one model step: system (persona, memories, summary) and messages (recent history,
+ * then the new user text as the final user message).
+ *
+ * The current user text comes from `userText`, never from history. If the caller already stored it, it is
+ * the newest stored message: a trailing user message equal to `userText` is dropped so it is not sent twice.
+ * One extra message is fetched so the history still has RECENT_MESSAGES after that drop.
+ */
+export function buildContext(
+  input: { chatId: number; fromId: number; userText: string; today: string },
+  stores: { memory: MemoryStore; history: HistoryStore },
+): { system: string; messages: ModelMessage[] } {
+  const { chatId, fromId, userText, today } = input;
+  const scopes: MemoryScope[] = ["workspace", `user:${fromId}`];
+
+  const seen = new Set<number>();
+  const lines: string[] = [];
+  for (const m of [...stores.memory.search(userText, scopes), ...stores.memory.recentPreferences(scopes)]) {
+    if (seen.has(m.id)) continue;
+    seen.add(m.id);
+    lines.push(memoryLine(m));
+  }
+
+  const summary = stores.history.summary(chatId);
+  const sections = [COPY.systemPrompt(today)];
+  if (lines.length > 0) sections.push(`Fakta yang diingat:\n${capLines(lines, MEMORY_BLOCK_MAX_CHARS)}`);
+  if (summary) sections.push(`Ringkasan percakapan sebelumnya:\n${summary.text}`);
+
+  const stored = stores.history.recent(chatId, RECENT_MESSAGES + 1, summary?.throughId ?? 0);
+  const last = stored.at(-1);
+  if (last && last.role === "user" && last.text === userText) stored.pop();
+
+  const messages: ModelMessage[] = stored
+    .slice(-RECENT_MESSAGES)
+    .map((m) => ({ role: m.role, content: m.text }));
+  messages.push({ role: "user", content: userText });
+
+  return { system: sections.join("\n\n"), messages };
+}
