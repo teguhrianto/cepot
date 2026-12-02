@@ -9,6 +9,23 @@ export interface SetupPlan {
   webhookPath: string;
 }
 
+/** The first workers.dev URL in `wrangler deploy` output, or null. */
+export function findWorkersDevUrl(output: string): string | null {
+  return output.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i)?.[0] ?? null;
+}
+
+/** A plain-language fix for known `wrangler deploy` failures, or null. */
+export function deployFailureHint(output: string): string | null {
+  if (/register a workers\.dev subdomain/i.test(output)) {
+    return [
+      "Your Cloudflare account doesn't have a workers.dev subdomain yet (new accounts don't).",
+      "Open the Cloudflare dashboard → Workers & Pages, choose a subdomain once,",
+      "then run `npm run setup` again.",
+    ].join("\n");
+  }
+  return null;
+}
+
 const BOT_TOKEN = /^\d+:[A-Za-z0-9_-]{30,}$/;
 const TELEGRAM_ID = /^\d{1,15}$/;
 

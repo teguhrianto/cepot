@@ -1,5 +1,25 @@
 import { describe, it, expect } from "vitest";
-import { buildSetupPlan } from "../scripts/setup-plan";
+import { buildSetupPlan, deployFailureHint, findWorkersDevUrl } from "../scripts/setup-plan";
+
+describe("deploy output helpers", () => {
+  it("finds the workers.dev URL in wrangler's deploy output", () => {
+    const out = "Uploaded cepot (3.1 sec)\nDeployed cepot triggers (0.5 sec)\n  https://cepot.rina.workers.dev\nCurrent Version ID: x";
+    expect(findWorkersDevUrl(out)).toBe("https://cepot.rina.workers.dev");
+    expect(findWorkersDevUrl("no url here")).toBeNull();
+  });
+
+  it("explains how to fix a missing workers.dev subdomain on a new account", () => {
+    const out = "✘ [ERROR] You need to register a workers.dev subdomain before publishing to workers.dev";
+    const hint = deployFailureHint(out);
+    expect(hint).toMatch(/workers\.dev subdomain/);
+    expect(hint).toMatch(/Workers & Pages/);
+    expect(hint).toMatch(/npm run setup/);
+  });
+
+  it("gives no hint for unrelated failures", () => {
+    expect(deployFailureHint("✘ [ERROR] Some other problem")).toBeNull();
+  });
+});
 
 const TOKEN = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
 let counter = 0;

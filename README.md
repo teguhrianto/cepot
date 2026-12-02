@@ -15,6 +15,7 @@ You need:
 
 Then:
 
+0. **New Cloudflare account?** Open the Cloudflare dashboard → **Workers & Pages** once and choose your `workers.dev` subdomain. Setup can't do this step for you.
 1. **Create a bot.** On Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, and copy the token it gives you.
 2. **Find your user ID.** Message [@userinfobot](https://t.me/userinfobot) and note the number it replies with.
 3. **Press Start.** Open your new bot from your own account and press **Start**. Telegram only lets bots message people who did this.

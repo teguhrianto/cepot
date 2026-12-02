@@ -8,7 +8,17 @@ import { randomBytes } from "node:crypto";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { createTelegramClient } from "../src/telegram/client";
-import { buildSetupPlan } from "./setup-plan";
+import { buildSetupPlan, deployFailureHint, findWorkersDevUrl } from "./setup-plan";
+
+/** A failed command, carrying its combined output so callers can explain the failure. */
+class CommandError extends Error {
+  constructor(
+    message: string,
+    readonly output: string,
+  ) {
+    super(message);
+  }
+}
 
 const TELEGRAM_API = "https://api.telegram.org";
 const INSTALLED_MESSAGE = "Cepot sudah terpasang ✅ Coba kirim pesan apa saja.";
@@ -26,7 +36,9 @@ function run(command: string, args: string[], input?: string, echo = true): Prom
     child.stderr.on("data", collect);
     child.on("error", reject);
     child.on("close", (code) =>
-      code === 0 ? resolve(output) : reject(new Error(`${command} ${args.join(" ")} exited with code ${code}`)),
+      code === 0
+        ? resolve(output)
+        : reject(new CommandError(`${command} ${args.join(" ")} exited with code ${code}`, output)),
     );
     if (input !== undefined) child.stdin.end(input);
     else child.stdin.end();
@@ -55,8 +67,14 @@ Before you start:
   const plan = buildSetupPlan(answers, () => randomBytes(32).toString("base64url"));
 
   console.log("\n1/4 Deploying the Worker…");
-  const deployOutput = await run("npx", ["wrangler", "deploy"]);
-  const workerUrl = deployOutput.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i)?.[0];
+  let deployOutput: string;
+  try {
+    deployOutput = await run("npx", ["wrangler", "deploy"]);
+  } catch (err) {
+    const hint = err instanceof CommandError ? deployFailureHint(err.output) : null;
+    throw hint ? new Error(`Deploy failed.\n${hint}`) : err;
+  }
+  const workerUrl = findWorkersDevUrl(deployOutput);
   if (!workerUrl) throw new Error("Couldn't find the workers.dev URL in the deploy output.");
 
   console.log("\n2/4 Uploading secrets…");
