@@ -41,6 +41,7 @@ function capLines(lines: string[], max: number): string {
  * The current user text comes from `userText`, never from history. If the caller already stored it, it is
  * the newest stored message: a trailing user message equal to `userText` is dropped so it is not sent twice.
  * One extra message is fetched so the history still has RECENT_MESSAGES after that drop.
+ * The returned messages always start with a user message and end with exactly one, `userText`.
  */
 export function buildContext(
   input: { chatId: number; fromId: number; userText: string; today: string },
@@ -66,10 +67,16 @@ export function buildContext(
   const last = stored.at(-1);
   if (last && last.role === "user" && last.text === userText) stored.pop();
 
-  const messages: ModelMessage[] = stored
-    .slice(-RECENT_MESSAGES)
-    .map((m) => ({ role: m.role, content: m.text }));
-  messages.push({ role: "user", content: userText });
+  // Providers such as Anthropic reject a conversation that opens with an assistant turn, so drop leading
+  // assistant messages (a summary cut or the window edge can leave one). Adjacent same-role history
+  // messages (an unreplied user turn) are merged. The new user text is appended last and never merged.
+  const history: { role: "user" | "assistant"; content: string }[] = [];
+  for (const m of stored.slice(-RECENT_MESSAGES)) {
+    const prev = history.at(-1);
+    if (prev && prev.role === m.role) prev.content += `\n${m.text}`;
+    else if (prev || m.role === "user") history.push({ role: m.role, content: m.text });
+  }
+  const messages: ModelMessage[] = [...history, { role: "user", content: userText }];
 
   return { system: sections.join("\n\n"), messages };
 }

@@ -119,9 +119,62 @@ describe("buildContext", () => {
       for (let i = 0; i < RECENT_MESSAGES + 5; i++) add(sql, i % 2 === 0 ? "user" : "assistant", `m${i}`);
       add(sql, "assistant", "terakhir", 999); // another chat, ignored
       const { messages } = build(s, "pertanyaan baru");
-      expect(messages).toHaveLength(RECENT_MESSAGES + 1);
-      expect(messages[0]).toEqual({ role: "assistant", content: "m5" });
+      // the window m5..m14 starts with an assistant message (m5), which is dropped so the prompt opens with a user turn
+      expect(messages).toHaveLength(RECENT_MESSAGES);
+      expect(messages[0]).toEqual({ role: "user", content: "m6" });
       expect(messages.at(-1)).toEqual({ role: "user", content: "pertanyaan baru" });
+    }));
+
+  it("after a summary, drops a leading assistant message so the first message is a user turn", () =>
+    withStores((s, sql) => {
+      add(sql, "user", "lama");
+      const through = add(sql, "user", "lama dua");
+      add(sql, "assistant", "balasan untuk yang lama");
+      add(sql, "user", "baru");
+      add(sql, "assistant", "balasan baru");
+      s.history.saveSummary(CHAT, "ringkasan", through, NOW);
+      const { messages } = build(s, "lanjut");
+      expect(messages.map((m) => [m.role, m.content])).toEqual([
+        ["user", "baru"],
+        ["assistant", "balasan baru"],
+        ["user", "lanjut"],
+      ]);
+    }));
+
+  it("keeps a trailing unreplied stored user message separate from the new user text", () =>
+    withStores((s, sql) => {
+      add(sql, "user", "halo");
+      add(sql, "assistant", "hai");
+      add(sql, "user", "tanya A tanpa balasan");
+      const { messages } = build(s, "tanya B");
+      expect(messages.map((m) => [m.role, m.content])).toEqual([
+        ["user", "halo"],
+        ["assistant", "hai"],
+        ["user", "tanya A tanpa balasan"],
+        ["user", "tanya B"],
+      ]);
+      expect(messages.at(-1)).toEqual({ role: "user", content: "tanya B" });
+    }));
+
+  it("merges adjacent same-role history messages and never opens with an assistant message", () =>
+    withStores((s, sql) => {
+      add(sql, "assistant", "sisa");
+      add(sql, "user", "satu");
+      add(sql, "user", "dua");
+      add(sql, "assistant", "jawab");
+      const { messages } = build(s, "tiga");
+      expect(messages.map((m) => [m.role, m.content])).toEqual([
+        ["user", "satu\ndua"],
+        ["assistant", "jawab"],
+        ["user", "tiga"],
+      ]);
+    }));
+
+  it("sends only the user text when history is empty or holds only assistant messages", () =>
+    withStores((s, sql) => {
+      expect(build(s, "halo").messages).toEqual([{ role: "user", content: "halo" }]);
+      add(sql, "assistant", "sapaan");
+      expect(build(s, "halo").messages).toEqual([{ role: "user", content: "halo" }]);
     }));
 
   it("does not duplicate the user message when it is already stored as the newest message", () =>
@@ -135,7 +188,7 @@ describe("buildContext", () => {
 
   it("still returns RECENT_MESSAGES of history when the stored user message is dropped", () =>
     withStores((s, sql) => {
-      for (let i = 0; i < RECENT_MESSAGES + 3; i++) add(sql, i % 2 === 0 ? "user" : "assistant", `m${i}`);
+      for (let i = 0; i < RECENT_MESSAGES + 4; i++) add(sql, i % 2 === 0 ? "user" : "assistant", `m${i}`);
       add(sql, "user", "baru");
       const { messages } = build(s, "baru");
       expect(messages).toHaveLength(RECENT_MESSAGES + 1);
