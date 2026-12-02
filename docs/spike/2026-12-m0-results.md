@@ -35,9 +35,12 @@ Setup: the throwaway Worker `cepot-spike` (`spike/limits/`) runs a SQLite Durabl
 
 | Where | CPU | Wall | Notes |
 |---|---|---|---|
-| Worker (webhook-style `fetch` → RPC to the DO) | **1–3 ms** | 0.3–0.9 s | Under the Free 10 ms limit with a large margin |
+| Worker (webhook-style `fetch` → RPC to the DO) | **1–3 ms** (tail); dashboard **median 1.87 ms** | 0.3–0.9 s (tail); dashboard 388 ms | Under the Free 10 ms limit with a large margin. Dashboard over 35 invocations: 0 errors, **"Exceeded CPU Time Limits: 0"** |
 | DO: 6-step tool loop (Workers AI, GLM-4.7-flash) | not captured | 6.7 s | 4 steps, 3 tool calls, **no CPU-limit error** |
 | DO: large context (153 KB prompt, 200 rows written and read, one model call) | not captured | 37 s | **No CPU-limit error** |
+| DO: 6-step tool loop (OpenRouter, `nvidia/nemotron-3-ultra-550b-a55b:free`) | not captured | 9.6 s | 4 steps, 3 tool calls, **no CPU-limit error** |
+
+**Free models can be unavailable without warning.** Both OpenRouter probes on `google/gemma-4-31b-it:free` failed: "temporarily rate-limited upstream" (Google AI Studio side), even after the AI SDK's 3 attempts. The same probe passed on Nemotron 3 Ultra. Cepot needs the fallback chain from spec §5.1, and its retries must be counted, since each attempt may use daily quota.
 
 `wrangler tail` reports `cpuTime` for Worker invocations only; the Durable Object's invocations didn't appear in the stream. The practical evidence is that no DO invocation failed on CPU. Exact DO CPU figures: pending (dashboard metrics).
 
