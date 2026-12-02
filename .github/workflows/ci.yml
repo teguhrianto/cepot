@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # PRs run CI via pull_request; pushes only need CI once they land on main.
   push:
+    branches: [main]
   pull_request:
 
 jobs:
