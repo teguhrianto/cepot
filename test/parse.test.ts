@@ -42,6 +42,20 @@ describe("parseUpdate", () => {
     expect(parseUpdate({ update_id: 5, [field]: payload })).toEqual({ kind: "ignored", updateId: 5 });
   });
 
+  it.each([
+    ["pinned_message", { message_id: 1 }],
+    ["message_auto_delete_timer_changed", { message_auto_delete_time: 86400 }],
+    ["new_chat_title", "Cepot"],
+  ])("ignores a %s service message instead of calling it unsupported", (field, value) => {
+    const update = { update_id: 14, message: { message_id: 9, from: user, chat: privateChat, date: 1, [field]: value } };
+    expect(parseUpdate(update)).toEqual({ kind: "ignored", updateId: 14 });
+  });
+
+  it.each(["voice", "video", "document", "sticker", "location"])("marks a %s message as unsupported", (field) => {
+    const update = { update_id: 15, message: { message_id: 9, from: user, chat: privateChat, date: 1, [field]: {} } };
+    expect(parseUpdate(update)).toMatchObject({ kind: "unsupported" });
+  });
+
   it("ignores a message with no sender", () => {
     const update = { update_id: 12, message: { message_id: 9, chat: { id: -5, type: "group" }, date: 1, text: "x" } };
     expect(parseUpdate(update)).toEqual({ kind: "ignored", updateId: 12 });

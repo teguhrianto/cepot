@@ -4,6 +4,24 @@ type Obj = Record<string, unknown>;
 
 const CHAT_TYPES: readonly ChatType[] = ["private", "group", "supergroup", "channel"];
 
+/** Message fields that carry something the user sent. Anything else without text is a service message. */
+const CONTENT_FIELDS = [
+  "photo",
+  "voice",
+  "video",
+  "video_note",
+  "audio",
+  "document",
+  "sticker",
+  "animation",
+  "location",
+  "venue",
+  "contact",
+  "poll",
+  "dice",
+  "story",
+] as const;
+
 function isObj(value: unknown): value is Obj {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -31,5 +49,6 @@ export function parseUpdate(body: unknown): ParsedUpdate | null {
 
   const base = { updateId, chatId: chat.id, chatType: chat.type, fromId: from.id, messageId };
   if (typeof message.text === "string") return { kind: "text", ...base, text: message.text };
-  return { kind: "unsupported", ...base };
+  if (CONTENT_FIELDS.some((field) => field in message)) return { kind: "unsupported", ...base };
+  return ignored; // service message: pinned, timer changed, title changed…
 }
