@@ -16,7 +16,8 @@ export interface ToolContext {
 // Some models send numeric ids as strings ("12"), so ids are coerced.
 const memoryId = z.coerce.number().int().positive().describe("ID memori (angka setelah tanda #)");
 
-const notFound = (id: number) => ({ ok: false as const, error: `Memori #${id} tidak ditemukan` });
+/** The answer for a missing memory, and for another user's private one (Ruling G). Also used by the turn runner. */
+export const notFound = (id: number) => ({ ok: false as const, error: `Memori #${id} tidak ditemukan` });
 
 export function buildTools(ctx: ToolContext): ToolSet {
   // The only scopes this caller may see or change; the store itself looks memories up by id alone.

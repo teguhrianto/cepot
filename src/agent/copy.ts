@@ -17,4 +17,17 @@ export const COPY = {
       "- Jika permintaan belum jelas atau bisa berarti lebih dari satu hal, gunakan ask_user untuk bertanya, jangan menebak.",
       "- Jangan pernah meminta nama lengkap, nomor KTP/paspor, atau nomor telepon. Pelanggan dicatat hanya dengan nama panggilan.",
     ].join("\n"),
+
+  // Turn runner (markdown replies; the agent renders them to HTML)
+  tooManySteps: "Maaf, permintaan ini butuh terlalu banyak langkah. Coba pecah jadi beberapa pesan yang lebih sederhana ya 🙏",
+  emptyReply: "Maaf, Cepot belum bisa menjawab itu. Coba tulis ulang dengan kalimat lain ya 🙏",
+
+  // Buttons (HTML)
+  /** An ask_user question; the options are the buttons below it. */
+  question: (question: string) => `❓ ${escapeHtml(question)}`,
+  /** Approval before deleting a memory. */
+  confirmForget: (id: number, memoryText: string) =>
+    `🗑️ Hapus memori #${id}?\n\n<i>${escapeHtml(memoryText)}</i>`,
+  approveForget: "Ya, hapus",
+  cancel: "Batal",
 };
