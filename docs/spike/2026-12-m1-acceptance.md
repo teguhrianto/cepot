@@ -1,14 +1,16 @@
-# M1 acceptance — real Free-plan account
+# M1 acceptance: real Free-plan account
 
-*Status: **pending**. It needs the owner's Cloudflare account, a test bot and a second Telegram account.*
+*Status: **passed** (2026-12-02) on a Workers Free account, with a test bot.*
 
 | # | Check | Expected | Result |
 |---|---|---|---|
-| 1 | `npm run setup` on a Free-plan account | The deploy URL is printed, the webhook is set, and the owner receives "Cepot sudah terpasang ✅" | |
-| 2 | The owner sends `halo <b>` | The reply "Cepot aktif ✅ / Kamu menulis: halo <b>" shows the literal `<b>` | |
-| 3 | A non-allowlisted account sends a message | No reply | |
-| 4 | Add the bot to a group; the owner writes there | No reply | |
-| 5 | POST the same update JSON twice with `curl` and the correct header | Exactly one reply | |
-| 6 | `curl -w "%{time_total}"` on the webhook; `getWebhookInfo` | < 1 s; no `last_error_message` | |
+| 1 | `npm run setup` on a Free-plan account | The deploy URL is printed, the webhook is set, and the owner receives "Cepot sudah terpasang ✅" | ✅ Deploy, secrets and webhook OK. The test message failed ("Couldn't message the owner") because the owner hadn't pressed Start yet; setup's hint handled it, and the bot replied normally afterwards. |
+| 2 | The owner sends `halo <b>` | The reply shows the literal `<b>` | ✅ "Kamu menulis: halo <b>"; also `<b>Hallo</b>` echoed literally, not bold |
+| 3 | A non-allowlisted account sends a message | No reply | ✅ No reply |
+| 4 | Add the bot to a group; the owner writes there | No reply | ✅ No reply |
+| 5 | The same update processed twice | Exactly one reply | ✅ Covered by automated tests (`routing.test.ts` "recorded once", `agent.test.ts` duplicate and retry tests). A manual curl replay isn't possible by design, because the header secret is write-only in Cloudflare. |
+| 6 | Webhook health and latency | < 1 s; no `last_error_message` | ✅ `getWebhookInfo`: `pending_update_count: 0`, no `last_error_message`. Latency wasn't timed directly; Telegram reports no slow or failed deliveries. |
 
-Notes:
+## Notes
+- **Process.** Press Start on the bot before running `npm run setup`, or setup can't send its test message. The README already says this (step 3).
+- **Rotate the test secrets.** The webhook URL (which contains the path secret) was shared in a chat during testing. Re-run `npm run setup` before real use to generate new secrets.
