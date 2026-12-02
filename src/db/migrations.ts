@@ -17,6 +17,80 @@ export const MIGRATIONS: string[] = [
      UNIQUE (update_id, role)
    );
    CREATE INDEX messages_chat ON messages (chat_id, id);`,
+  // v2: settings, usage, memory, history search, summaries, saved turn runs, pending button interactions
+  `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE usage_daily (
+     day TEXT NOT NULL,
+     provider TEXT NOT NULL,
+     calls INTEGER NOT NULL DEFAULT 0,
+     failures INTEGER NOT NULL DEFAULT 0,
+     warned INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (day, provider)
+   );
+   CREATE TABLE memories (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     scope TEXT NOT NULL,
+     kind TEXT NOT NULL CHECK (kind IN ('fact', 'preference')),
+     text TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL,
+     superseded_by INTEGER,
+     deleted_at INTEGER
+   );
+   CREATE VIRTUAL TABLE memories_fts USING fts5(text, content='memories', content_rowid='id');
+   CREATE TRIGGER memories_ai AFTER INSERT ON memories BEGIN
+     INSERT INTO memories_fts (rowid, text) VALUES (new.id, new.text);
+   END;
+   CREATE TRIGGER memories_ad AFTER DELETE ON memories BEGIN
+     INSERT INTO memories_fts (memories_fts, rowid, text) VALUES ('delete', old.id, old.text);
+   END;
+   CREATE TRIGGER memories_au AFTER UPDATE ON memories BEGIN
+     INSERT INTO memories_fts (memories_fts, rowid, text) VALUES ('delete', old.id, old.text);
+     INSERT INTO memories_fts (rowid, text) VALUES (new.id, new.text);
+   END;
+   CREATE VIRTUAL TABLE messages_fts USING fts5(text, content='messages', content_rowid='id');
+   CREATE TRIGGER messages_ai AFTER INSERT ON messages BEGIN
+     INSERT INTO messages_fts (rowid, text) VALUES (new.id, new.text);
+   END;
+   CREATE TRIGGER messages_ad AFTER DELETE ON messages BEGIN
+     INSERT INTO messages_fts (messages_fts, rowid, text) VALUES ('delete', old.id, old.text);
+   END;
+   CREATE TRIGGER messages_au AFTER UPDATE ON messages BEGIN
+     INSERT INTO messages_fts (messages_fts, rowid, text) VALUES ('delete', old.id, old.text);
+     INSERT INTO messages_fts (rowid, text) VALUES (new.id, new.text);
+   END;
+   INSERT INTO messages_fts (messages_fts) VALUES ('rebuild');
+   CREATE TABLE summaries (
+     chat_id INTEGER PRIMARY KEY,
+     text TEXT NOT NULL,
+     through_message_id INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE TABLE turn_runs (
+     update_id INTEGER PRIMARY KEY,
+     chat_id INTEGER NOT NULL,
+     from_id INTEGER NOT NULL,
+     messages_json TEXT NOT NULL,
+     steps INTEGER NOT NULL DEFAULT 0,
+     status TEXT NOT NULL CHECK (status IN ('running', 'waiting', 'deferred', 'done', 'failed')),
+     error_code TEXT,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE TABLE pending_interactions (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     kind TEXT NOT NULL CHECK (kind IN ('approval', 'question')),
+     chat_id INTEGER NOT NULL,
+     from_id INTEGER NOT NULL,
+     run_update_id INTEGER,
+     tool_call_id TEXT,
+     payload_json TEXT NOT NULL,
+     payload_hash TEXT NOT NULL,
+     message_id INTEGER,
+     created_at INTEGER NOT NULL,
+     resolved_at INTEGER,
+     resolution TEXT
+   );
+   CREATE INDEX pending_open ON pending_interactions (chat_id, resolved_at);`,
 ];
 
 /**
