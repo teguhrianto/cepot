@@ -5,6 +5,7 @@ import { htmlToPlain, splitMessage } from "../telegram/format";
 import type { ParsedUpdate, TextUpdate } from "../telegram/types";
 import { COPY } from "./copy";
 import { createDeps, type AgentDeps } from "./deps";
+import { SubrequestBudget } from "../runtime/budget";
 
 const DAY_MS = 86_400_000;
 const PROCESSED_UPDATE_RETENTION_MS = 7 * DAY_MS;
@@ -14,6 +15,9 @@ export class CepotAgent extends Agent<Env> {
   /** Assigned by tests; otherwise built from env on first use. */
   deps?: AgentDeps;
 
+  /** Outbound subrequests spent in the current invocation; reset at each alarm, where queued work runs. */
+  readonly budget = new SubrequestBudget();
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     runMigrations(ctx.storage);
@@ -21,6 +25,11 @@ export class CepotAgent extends Agent<Env> {
 
   private get d(): AgentDeps {
     return (this.deps ??= createDeps(this.env));
+  }
+
+  async alarm(): Promise<void> {
+    this.budget.reset();
+    return super.alarm();
   }
 
   async onStart(): Promise<void> {
