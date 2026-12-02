@@ -1,0 +1,7 @@
+node_modules/
+.wrangler/
+.dev.vars
+worker-configuration.d.ts
+.superpowers/
+spike/**/out/
+spike/**/node_modules/
