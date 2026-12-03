@@ -1,7 +1,15 @@
 import type { CepotConfig } from "../config";
 import type { HistoryStore } from "../history/store";
 import type { MemoryScope, MemoryStore } from "../memory/store";
-import { formatModelSpec, isFreeModel, loadRoleModels, parseModelSpec, type ModelSpec, type Role } from "../models/specs";
+import {
+  formatModelSpec,
+  isFreeModel,
+  loadRoleModels,
+  parseModelSpec,
+  type ModelSpec,
+  type Role,
+  type RoleModels,
+} from "../models/specs";
 import type { UsageStore } from "../models/usage";
 import type { InlineButton } from "../telegram/client";
 import { COPY } from "./copy";
@@ -104,9 +112,21 @@ function usageCommand(ctx: CommandContext): CommandResult {
   return { html: [COPY.usageHeader, ...lines].join("\n") };
 }
 
-function storedModels(ctx: CommandContext): string | null {
-  const row = ctx.settings.exec<{ value: string }>("SELECT value FROM settings WHERE key = ?", MODELS_KEY).toArray()[0];
+function storedModels(settings: SqlStorage): string | null {
+  const row = settings.exec<{ value: string }>("SELECT value FROM settings WHERE key = ?", MODELS_KEY).toArray()[0];
   return row ? row.value : null;
+}
+
+function roleModelsIn(settings: SqlStorage, config: CepotConfig) {
+  return loadRoleModels(storedModels(settings), {
+    allowPaid: config.allowPaidModels,
+    openaiCompatibleFree: config.providerKeys.openaiCompatible?.free ?? false,
+  });
+}
+
+/** The role lists in effect now: the `/model` override in settings, else the defaults, paid models dropped unless allowed. */
+export function currentRoleModels(settings: SqlStorage, config: CepotConfig): RoleModels {
+  return roleModelsIn(settings, config).roles;
 }
 
 function modelCommand(args: string, ctx: CommandContext): CommandResult {
@@ -139,7 +159,7 @@ function modelCommand(args: string, ctx: CommandContext): CommandResult {
     if (paid) return { html: COPY.modelPaidRefused(formatModelSpec(paid)) };
   }
 
-  const existing = readOverrides(storedModels(ctx));
+  const existing = readOverrides(storedModels(ctx.settings));
   const specs = parsed.map(formatModelSpec);
   ctx.settings.exec(
     "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -161,10 +181,7 @@ function readOverrides(stored: string | null): Record<string, unknown> {
 }
 
 function showModels(ctx: CommandContext): CommandResult {
-  const { roles, dropped } = loadRoleModels(storedModels(ctx), {
-    allowPaid: ctx.config.allowPaidModels,
-    openaiCompatibleFree: ctx.config.providerKeys.openaiCompatible?.free ?? false,
-  });
+  const { roles, dropped } = roleModelsIn(ctx.settings, ctx.config);
   const lines = [COPY.modelHeader, ...ROLES.map((r) => COPY.modelRoleLine(r, roles[r].map(formatModelSpec)))];
   if (dropped.length > 0) lines.push(COPY.modelDropped(dropped.map(formatModelSpec)));
   lines.push("", COPY.modelUsage);

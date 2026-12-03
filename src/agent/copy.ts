@@ -2,7 +2,6 @@ import { escapeHtml } from "../telegram/format";
 
 /** User-facing strings (Bahasa Indonesia). */
 export const COPY = {
-  echo: (text: string) => `Cepot aktif ✅\nKamu menulis: ${escapeHtml(text)}`,
   unsupported: "Maaf, Cepot belum bisa membaca jenis pesan ini. Kirim pesan teks ya 🙏",
   /** Persona and rules for the model (M2). Plan 3 packs replace this. `today` is an ISO date (YYYY-MM-DD). */
   systemPrompt: (today: string) =>
@@ -21,6 +20,12 @@ export const COPY = {
   // Turn runner (markdown replies; the agent renders them to HTML)
   tooManySteps: "Maaf, permintaan ini butuh terlalu banyak langkah. Coba pecah jadi beberapa pesan yang lebih sederhana ya 🙏",
   emptyReply: "Maaf, Cepot belum bisa menjawab itu. Coba tulis ulang dengan kalimat lain ya 🙏",
+
+  // Turn outcomes (HTML). `code` is the turn's 6-character error code, also in the log line.
+  quotaExhausted: (code: string) => `Maaf, kuota AI gratis hari ini sudah habis. Cepot aktif lagi jam 07.00 WIB. (kode: ${code})`,
+  modelsBusy: (code: string) => `Maaf, semua model AI sedang sibuk. Coba lagi beberapa menit lagi ya. (kode: ${code})`,
+  /** Appended to a reply, once per UTC day, when OpenRouter calls reach 80% of the daily cap. */
+  quotaWarning: "ℹ️ Kuota AI gratis hari ini tinggal sedikit.",
 
   // Buttons (HTML)
   /** An ask_user question; the options are the buttons below it. */

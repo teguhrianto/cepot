@@ -257,6 +257,26 @@ describe("ModelRouter.generate", () => {
       expect(budget.spent).toBe(1);
     });
   });
+
+  it("calls a roles function on every generate, so a /model change applies to the next step", async () => {
+    await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
+      const asked: string[] = [];
+      let chat = [parseModelSpec(A)];
+      const router = new ModelRouter({
+        factory: (spec) => {
+          asked.push(formatModelSpec(spec));
+          return scriptedModel([{ text: "ok" }]);
+        },
+        roles: () => ({ chat, writing: chat, background: chat }),
+        budget: new SubrequestBudget(),
+        usage: new UsageStore(state.storage.sql, () => NOW),
+      });
+      await router.generate("chat", PARAMS);
+      chat = [parseModelSpec(B)];
+      await router.generate("chat", PARAMS);
+      expect(asked).toEqual([A, B]);
+    });
+  });
 });
 
 describe("classifyModelError", () => {

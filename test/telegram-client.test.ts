@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { BudgetExhaustedError, countingFetch, SubrequestBudget } from "../src/runtime/budget";
 import { createTelegramClient, TelegramApiError } from "../src/telegram/client";
 
 const TOKEN = "123:super-secret-token";
@@ -73,6 +74,13 @@ describe("createTelegramClient", () => {
     const err = await caught(createTelegramClient(TOKEN, BASE, failing).sendMessage(42, "x"));
     expect(err).toBeInstanceOf(TelegramApiError);
     expect(err.message).not.toContain(TOKEN);
+  });
+
+  it("passes a request the budget refused through as BudgetExhaustedError, so the caller can defer", async () => {
+    const { fn, calls } = fakeFetch();
+    const client = createTelegramClient(TOKEN, BASE, countingFetch(new SubrequestBudget(0), fn));
+    await expect(client.sendMessage(42, "x")).rejects.toBeInstanceOf(BudgetExhaustedError);
+    expect(calls).toHaveLength(0);
   });
 
   it("sends long text as several messages, in order", async () => {

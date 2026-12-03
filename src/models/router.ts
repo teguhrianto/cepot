@@ -20,7 +20,8 @@ export type GenerateResult = Awaited<ReturnType<typeof generateText<ToolSet>>>;
 
 export interface ModelRouterOptions {
   factory: ModelFactory;
-  roles: RoleModels;
+  /** The models per role, in order. A function is called on every `generate`, so a `/model` change applies to the next step. */
+  roles: RoleModels | (() => RoleModels);
   budget: SubrequestBudget;
   usage: UsageStore;
 }
@@ -40,7 +41,8 @@ export class ModelRouter {
    * @throws AllModelsFailedError when every model of the role failed.
    */
   async generate(role: Role, params: GenerateParams): Promise<{ result: GenerateResult; spec: ModelSpec }> {
-    const { factory, roles, budget, usage } = this.opts;
+    const { factory, budget, usage } = this.opts;
+    const roles = typeof this.opts.roles === "function" ? this.opts.roles() : this.opts.roles;
     const failures: ModelFailure[] = [];
 
     for (const spec of roles[role]) {

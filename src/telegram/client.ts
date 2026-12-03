@@ -53,7 +53,10 @@ export function createTelegramClient(
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-    } catch {
+    } catch (err) {
+      // The counting fetch refused the request before it went out: the caller defers the work. Checked
+      // by name because the Node setup script also uses this client, without the Workers types budget.ts needs.
+      if (err instanceof Error && err.name === "BudgetExhaustedError") throw err;
       // The underlying error can contain the request URL, which contains the token.
       throw new TelegramApiError(method, 0, "network error");
     }
