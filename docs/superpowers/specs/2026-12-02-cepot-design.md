@@ -288,7 +288,7 @@ Every tool except the two web tools (5.11) is internal: it only reads and writes
 
 ### 5.5 Packs and skills
 
-A **pack** is a folder that adapts Cepot to one line of work. **Cepot starts as a general-purpose personal agent (`packs/general`, the default).** `npm run setup` asks which pack to use (general, umroh-consultant, marketing, …) and sets `CEPOT_PACK`; the chosen pack is bundled into the Worker (runtime code loading would need the paid plan). Until packs ship (M3), the core's built-in prompt is the general one and contains nothing about umroh. A pack supplies the persona, brand-profile questions, skills and, where needed, data templates; the core never assumes a business type.
+A **pack** is a folder that adapts Cepot to one line of work. **Cepot starts as a general-purpose personal agent (`packs/general`, the default).** `npm run setup` asks which pack to use (general, umroh-consultant, marketing, …) and sets `CEPOT_PACK`; the chosen pack is bundled into the Worker (runtime code loading would need the paid plan). Until packs ship (M3), the core's built-in prompt is the general one and contains nothing about umroh. A pack supplies the persona, brand-profile questions, skills and, where needed, data templates; the core never assumes a business type. **Switching packs clears the old chat history and summary** (found in the M2 live test: after the prompt became general, Cepot kept describing itself as an umroh assistant because its own earlier replies were still in the history; `/reset` fixed it). Long-term memories are kept.
 
 ```
 packs/umroh-consultant/
