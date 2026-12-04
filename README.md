@@ -1,20 +1,84 @@
-# Cepot
+<p align="center">
+  <img src="assets/cepot-icon.png" alt="Cèpot Agent" width="140">
+</p>
 
-**Cepot: your free personal AI agent on Telegram.**
-It remembers, plans, researches and reminds, for $0, on your own Cloudflare account.
+<h1 align="center">Cèpot Agent</h1>
 
-> 🚧 Work in progress. Cepot now chats with free AI models, remembers facts, and asks you questions with buttons. Content and customer tools arrive in the next milestones.
+<p align="center"><strong>Your own AI agent on Telegram.<br>No server. No subscription. $0.</strong></p>
 
-## What it does today
+<p align="center">
+  <img src="https://github.com/teguhrianto/cepot-agent/actions/workflows/ci.yml/badge.svg" alt="CI">
+  <img src="https://img.shields.io/badge/licence-MIT-green" alt="Licence: MIT">
+  <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20free%20plan-orange" alt="Runs on Cloudflare's free plan">
+</p>
 
-- **Chats** using free models (Workers AI and OpenRouter `:free` models), with an ordered fallback: if one model is busy or out of quota, Cepot tries the next.
-- **Remembers** facts and preferences across days, and can search your past conversation.
-- **Asks you** with option buttons when a request is ambiguous, and asks for approval before deleting a memory.
-- **Free by default.** Paid models are refused unless you set `ALLOW_PAID_MODELS=true`.
+Cepot remembers you, asks before it guesses, and keeps working inside the free limits of Cloudflare and free AI models. You deploy it to **your own** Cloudflare account in a few minutes. No VPS to rent, no SaaS holding your data, no card required to try it.
 
-Commands: `/help`, `/memory`, `/forget <id>`, `/usage`, `/model`, `/reset`. Only the owner can change models (`/model chat openrouter/some/model:free, workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast`; `/model reset` restores the defaults).
+> 🚧 **Early but real.** The core agent works today (below). Packs, content tools, customer tracking, web research and voice are next on the [roadmap](docs/superpowers/specs/2026-12-02-cepot-design.md).
 
-Cloudflare's free plan allows about 50 outgoing requests per Durable Object wake-up and 10,000 Workers AI "neurons" a day. OpenRouter's free models allow about 50 requests a day. Cepot counts every call, spreads work across wake-ups, and tells you when the daily quota is used up (it resets at 07:00 WIB).
+## Why you might care
+
+- **Every AI agent wants a server.** Self-hosted agents assume a machine running 24/7: a monthly bill, updates, security, downtime. Cepot is a Cloudflare Worker. It sleeps when you're not talking to it and costs nothing.
+- **AI subscriptions pile up.** A chat plan, a content tool, a CRM. Cepot runs on free models and gives you the one thing the plans keep locked away: an assistant that *remembers your business*.
+- **Chatbots forget you.** Every conversation starts from zero. Cepot keeps facts and preferences across days, searches your past chats, and forgets only when you approve.
+- **Your data stays yours.** Everything lives in your Cloudflare account. It's open source (MIT), so nobody can change the price on you.
+- **It lives where you already are.** Telegram, on your phone. Nothing new to install for the person using it.
+
+Built first for a solo consultant in Indonesia who runs her business from her phone. Made to be reshaped into an assistant for anyone.
+
+## What it feels like
+
+```
+You     Bikinin konten soal Raudhah
+Cepot   ❓ "Raudhah" bisa merujuk ke beberapa hal. Mau konten seperti apa?
+        [Raudhah Masjid Nabawi]  [Raudhah Mekkah]
+You     (taps the first one)
+Cepot   ❓ Mau format konten apa?
+        [Naskah video] [Caption Instagram] [Artikel singkat] [Thread X]
+
+You     what did I say about the Turki package earlier?
+Cepot   You said the Umrah + Turki package is affordable, and that the Turki part
+        covers history. Want to add duration, price or what sets you apart?
+```
+
+It asks with buttons instead of guessing, answers from your real history instead of inventing, and asks before it deletes anything.
+
+## What's different under the hood
+
+Plenty of Telegram bots call a model and echo the answer. Cepot is built around the hard parts of running an agent for free:
+
+- **Measured, not guessed.** We deployed a probe on a real Workers Free account and wrote down what actually happens: the 50-requests-per-wake-up cap is shared by everything the queue runs, a Durable Object isn't held to the 10 ms CPU limit, free models vanish upstream without warning. See the [spike results](docs/spike/2026-12-m0-results.md).
+- **A router that survives free models.** Each role has an ordered list. If a model is busy, rate-limited or out of quota, Cepot tells those apart and moves to the next, ending on Workers AI. Every call is counted per provider per day, and `/usage` shows it.
+- **It never spends your money by accident.** Paid models are refused unless you set `ALLOW_PAID_MODELS=true`. Only the owner can change models.
+- **Exactly one reply per message.** Replies resume where they stopped, bursts of messages are spread across wake-ups instead of dropped, and a failing model gives you one clear message with a short code, not silence or a retry storm.
+- **Conversations that can pause.** A turn is saved after every step. It can wait for a button press, survive a restart, and resume with your answer. A button works once, and only for the person it was asked of.
+- **Memory that respects boundaries.** Facts are versioned, searchable, and scoped to the workspace or to one person. Nobody can edit another person's private notes, not even through the model.
+- **Tested where it runs.** 377 tests in the Workers runtime, with a review after every task.
+
+Don't want free models? Bring your own key: Claude, OpenAI, Gemini or any OpenAI-compatible endpoint is a config change, not a code change.
+
+## Where it is
+
+| | |
+|---|---|
+| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/reset`, a free-only guard, one-command setup |
+| 🔜 **Next** | **Packs**: pick a persona at setup (general, consultant, marketing…). Content tools: ideas, carousel and video scripts, a calendar. Customer tracking with reminders and a morning brief |
+| 🧭 **Later** | Web research with sources, voice notes in and voice-overs out, more free providers with routing profiles, a landing page |
+
+## The honest fine print
+
+Free means limits. We checked these on 2026-12-02; verify the current numbers before relying on them.
+
+| Service | Free allowance | What happens at the limit |
+|---|---|---|
+| OpenRouter `:free` models | about 50 requests a day (1,000 after a one-time $10 purchase) | Cepot moves to the next model |
+| Cloudflare Workers AI | 10,000 "neurons" a day | Cepot says so and resumes after the daily reset |
+| Cloudflare Workers + Durable Objects | 100,000 requests a day, 100,000 database writes a day | Requests fail; on the Free plan you are not billed |
+
+- **Quality varies.** Free models differ a lot in how well they call tools and write Indonesian, and some are unavailable for hours. Cepot falls back, but some days answers will be plainer or slower.
+- **Free-model providers may log or learn from prompts.** Don't put anything in Cepot you wouldn't send to them. Keep customer details to nicknames.
+- **Cloudflare didn't ask for a card** when we deployed to a fresh Workers Free account, but we've tested one account. Check yours.
+- **Ways to raise limits cost money, and are always opt-in:** your own paid model key, OpenRouter credit, or Cloudflare's paid plan. Cepot never switches to them by itself.
 
 ## Quick start (developers)
 
@@ -45,16 +109,26 @@ Then:
    - registers the Telegram webhook
    - sends you "Cepot sudah terpasang ✅"
 
-Other providers are optional secrets, set with `npx wrangler secret put <NAME>`: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `OPENAI_COMPATIBLE_BASE_URL` (with `OPENAI_COMPATIBLE_API_KEY` and `OPENAI_COMPATIBLE_FREE`). Paid providers are only used when `ALLOW_PAID_MODELS` is `true`. `OPENROUTER_DAILY_CAP` defaults to 50 (use 1000 after a purchase of $10 or more on OpenRouter). See `.dev.vars.example`.
-
 Only the owner and helpers you list get replies, and only in private chats. Everyone else is ignored.
 
-## Development
+**Commands:** `/help`, `/memory`, `/forget <id>`, `/usage`, `/model`, `/reset`. Only the owner can change models, for example `/model chat openrouter/some/model:free, workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast`. `/model reset` restores the defaults.
+
+**Other providers** are optional secrets, set with `npx wrangler secret put <NAME>`: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `OPENAI_COMPATIBLE_BASE_URL` (with `OPENAI_COMPATIBLE_API_KEY` and `OPENAI_COMPATIBLE_FREE`). Paid providers are only used when `ALLOW_PAID_MODELS` is `true`. `OPENROUTER_DAILY_CAP` defaults to 50 (use 1000 after a purchase of $10 or more on OpenRouter). See `.dev.vars.example`.
+
+## Why "Cepot"?
+
+Si Cepot is the loyal, funny servant-advisor of Sundanese *wayang golek*: the one who tells his masters the truth with a joke, and is always there when needed. That's the assistant we wanted.
+
+## Contributing and development
+
+Read the [design](docs/superpowers/specs/2026-12-02-cepot-design.md) and the [plans](docs/superpowers/plans/) first; they explain why things are built this way. Issues and ideas are welcome.
 
 ```bash
 npm test           # Vitest inside the Workers runtime
 npm run typecheck
 npm run types      # regenerate worker-configuration.d.ts after changing wrangler.jsonc
 ```
+
+Cepot stands on the Cloudflare Agents SDK and the Vercel AI SDK, and its design borrows ideas from open-source agents including [talorys](https://github.com/rociiu/talorys) and [veeclaw](https://github.com/vboctor/veeclaw) (both MIT). See `THIRD_PARTY_NOTICES.md`.
 
 Licence: MIT.
