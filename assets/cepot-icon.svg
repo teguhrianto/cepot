@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t d">
+  <title id="t">Cepot</title>
+  <desc id="d">A smiling red-faced puppet with a big round nose and a dark headcloth with a gold band.</desc>
+
+  <!-- background -->
+  <rect width="512" height="512" rx="112" fill="#0f5c55"/>
+  <circle cx="256" cy="256" r="228" fill="#146b63"/>
+
+  <!-- ears -->
+  <circle cx="106" cy="292" r="32" fill="#d93a2b" stroke="#7a1c14" stroke-width="8"/>
+  <circle cx="406" cy="292" r="32" fill="#d93a2b" stroke="#7a1c14" stroke-width="8"/>
+  <circle cx="106" cy="292" r="13" fill="#b82a1d"/>
+  <circle cx="406" cy="292" r="13" fill="#b82a1d"/>
+
+  <!-- head -->
+  <ellipse cx="256" cy="282" rx="152" ry="148" fill="#d93a2b" stroke="#7a1c14" stroke-width="8"/>
+
+  <!-- headcloth (iket) with gold band and top knot -->
+  <circle cx="256" cy="108" r="30" fill="#1d1d1f"/>
+  <path d="M110 222 C112 112 400 112 402 222 C340 196 172 196 110 222 Z" fill="#1d1d1f"/>
+  <path d="M114 220 C176 194 336 194 398 220" fill="none" stroke="#f2b632" stroke-width="16" stroke-linecap="round"/>
+  <path d="M232 160 L256 134 L280 160 L256 186 Z" fill="#f2b632"/>
+
+  <!-- cheeks -->
+  <circle cx="158" cy="332" r="30" fill="#f06b57" opacity="0.7"/>
+  <circle cx="354" cy="332" r="30" fill="#f06b57" opacity="0.7"/>
+
+  <!-- eyes -->
+  <ellipse cx="200" cy="268" rx="30" ry="27" fill="#fff" stroke="#1d1d1f" stroke-width="6"/>
+  <ellipse cx="312" cy="268" rx="30" ry="27" fill="#fff" stroke="#1d1d1f" stroke-width="6"/>
+  <circle cx="208" cy="272" r="13" fill="#1d1d1f"/>
+  <circle cx="304" cy="272" r="13" fill="#1d1d1f"/>
+  <circle cx="212" cy="267" r="4" fill="#fff"/>
+  <circle cx="308" cy="267" r="4" fill="#fff"/>
+
+  <!-- brows -->
+  <path d="M168 232 Q202 214 234 232" fill="none" stroke="#1d1d1f" stroke-width="11" stroke-linecap="round"/>
+  <path d="M278 232 Q310 214 344 232" fill="none" stroke="#1d1d1f" stroke-width="11" stroke-linecap="round"/>
+
+  <!-- wide grin -->
+  <defs>
+    <clipPath id="mouth"><path d="M166 372 Q256 478 346 372 Q256 392 166 372 Z"/></clipPath>
+  </defs>
+  <path d="M166 372 Q256 478 346 372 Q256 392 166 372 Z" fill="#4a0f0a"/>
+  <ellipse cx="256" cy="424" rx="38" ry="22" fill="#e8574c" clip-path="url(#mouth)"/>
+  <path d="M184 378 Q256 394 328 378 L322 396 Q256 412 190 396 Z" fill="#fff"/>
+  <path d="M166 372 Q256 478 346 372 Q256 392 166 372 Z" fill="none" stroke="#7a1c14" stroke-width="6" stroke-linejoin="round"/>
+
+  <!-- big round nose -->
+  <circle cx="256" cy="322" r="52" fill="#ef6a50" stroke="#7a1c14" stroke-width="7"/>
+  <ellipse cx="238" cy="302" rx="15" ry="10" fill="#fff" opacity="0.55" transform="rotate(-25 238 302)"/>
+</svg>

@@ -1,8 +1,16 @@
-# Cepot
+<p align="center">
+  <img src="assets/cepot-icon.svg" alt="Cepot" width="140">
+</p>
 
-**Your own AI agent on Telegram. No server. No subscription. $0.**
+<h1 align="center">Cepot</h1>
 
-![CI](https://github.com/teguhrianto/cepot/actions/workflows/ci.yml/badge.svg) ![Licence: MIT](https://img.shields.io/badge/licence-MIT-green) ![Runs on Cloudflare's free plan](https://img.shields.io/badge/runs%20on-Cloudflare%20free%20plan-orange)
+<p align="center"><strong>Your own AI agent on Telegram.<br>No server. No subscription. $0.</strong></p>
+
+<p align="center">
+  <img src="https://github.com/teguhrianto/cepot/actions/workflows/ci.yml/badge.svg" alt="CI">
+  <img src="https://img.shields.io/badge/licence-MIT-green" alt="Licence: MIT">
+  <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20free%20plan-orange" alt="Runs on Cloudflare's free plan">
+</p>
 
 Cepot remembers you, asks before it guesses, and keeps working inside the free limits of Cloudflare and free AI models. You deploy it to **your own** Cloudflare account in a few minutes. No VPS to rent, no SaaS holding your data, no card required to try it.
 
