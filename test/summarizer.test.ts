@@ -4,9 +4,10 @@ import { describe, it, expect, vi } from "vitest";
 import type { CepotAgent } from "../src/agent/cepot-agent";
 import { DEFER_SECONDS } from "../src/agent/cepot-agent";
 import { buildContext } from "../src/agent/context";
-import { cleanSummary, summarizeChat, SUMMARY_KEEP, SUMMARY_MAX_CHARS, SUMMARY_TRIGGER } from "../src/agent/summarizer";
+import { cleanSummary, summarizeChat, SUMMARY_KEEP, SUMMARY_MAX_CHARS, SUMMARY_TRIGGER, TRANSCRIPT_END, TRANSCRIPT_START } from "../src/agent/summarizer";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
+import { BudgetExhaustedError } from "../src/runtime/budget";
 import { count, NOW, useFakes } from "./helpers/agent";
 import { scriptedModel } from "./helpers/fake-model";
 
@@ -45,6 +46,8 @@ describe("summarizeChat", () => {
       const prompt = promptText(model, 0);
       expect(prompt).toContain("pesan 25");
       expect(prompt).not.toContain("pesan 26");
+      expect(prompt.indexOf(TRANSCRIPT_START)).toBeLessThan(prompt.indexOf("pesan 1"));
+      expect(prompt.indexOf("pesan 25")).toBeLessThan(prompt.indexOf(TRANSCRIPT_END));
       expect(prompt).toContain("Ringkas dalam bahasa Indonesia, maksimal 150 kata, simpan fakta penting");
 
       const ctx = buildContext(
@@ -86,6 +89,25 @@ describe("summarizeChat", () => {
       expect(prompt).not.toContain("pesan 25\\n");
       expect(prompt).not.toContain("pesan 51");
       expect(history.summary(CHAT)).toEqual({ text: "Ringkasan dua", throughId: ids[14] });
+    });
+  });
+
+  it("folds a long backlog oldest first, 100 at a time, losing and repeating nothing", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const { model } = useFakes(agent, state, { model: [{ text: "satu" }, { text: "dua" }] });
+      const history = new HistoryStore(state.storage.sql);
+      const deps = { history, router: agent.deps!.router, now: () => NOW };
+      const ids = seed(state, 140);
+
+      expect(await summarizeChat(CHAT, deps)).toBe("done");
+      expect(history.summary(CHAT)!.throughId).toBe(ids[99]);
+      expect(await summarizeChat(CHAT, deps)).toBe("done");
+      expect(history.summary(CHAT)!.throughId).toBe(ids[129]);
+      expect(history.unsummarizedCount(CHAT)).toBe(SUMMARY_KEEP);
+
+      const folded = (call: number) => [...promptText(model, call).matchAll(/pesan (\d+)/g)].map((m) => Number(m[1]));
+      expect(folded(0)).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
+      expect(folded(1)).toEqual(Array.from({ length: 30 }, (_, i) => i + 101));
     });
   });
 
@@ -135,6 +157,21 @@ describe("CepotAgent.summarize", () => {
       expect(DEFER_SECONDS).toBeGreaterThan(0);
       expect(count(state, "SELECT COUNT(*) AS n FROM summaries")).toBe(0);
     });
+  });
+
+  it("reschedules (never throws) when the router throws BudgetExhaustedError, bare or wrapped", async () => {
+    for (const make of [() => new BudgetExhaustedError(), () => new Error("wrapped", { cause: new BudgetExhaustedError() })]) {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const { calls } = useFakes(agent, state);
+        seed(state, 35);
+        const router = agent.deps!.router;
+        vi.spyOn(router, "generate").mockRejectedValue(make());
+        await expect(agent.summarize({ chatId: CHAT })).resolves.toBeUndefined();
+        expect(calls()).toBe(0);
+        expect(agent.getSchedules().filter((s) => s.callback === "summarize")).toHaveLength(1);
+        expect(count(state, "SELECT COUNT(*) AS n FROM summaries")).toBe(0);
+      });
+    }
   });
 
   it("summarizes on success", async () => {

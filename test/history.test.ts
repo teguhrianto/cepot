@@ -103,3 +103,14 @@ describe("HistoryStore", () => {
       expect(store.summary(2)).not.toBeNull();
     }));
 });
+
+describe("oldestUnsummarized", () => {
+  it("returns the oldest messages after afterId in ascending order", async () => {
+    await withStore((store, sql) => {
+      const ids = [1, 2, 3, 4, 5].map((i) => add(sql, 1, "user", `m${i}`));
+      add(sql, 2, "user", "other chat");
+      expect(store.oldestUnsummarized(1, 0, 3).map((m) => m.id)).toEqual(ids.slice(0, 3));
+      expect(store.oldestUnsummarized(1, ids[1]!, 2).map((m) => m.id)).toEqual(ids.slice(2, 4));
+    });
+  });
+});

@@ -38,6 +38,22 @@ export class HistoryStore {
       .map(toMessage);
   }
 
+  /** The OLDEST `limit` messages with id > afterId, oldest first. */
+  oldestUnsummarized(chatId: number, afterId: number, limit: number): StoredMessage[] {
+    return this.sql
+      .exec<MessageRow>(
+        `SELECT id, role, text, update_id, created_at FROM messages
+         WHERE chat_id = ? AND id > ?
+         ORDER BY id ASC
+         LIMIT ?`,
+        chatId,
+        afterId,
+        limit,
+      )
+      .toArray()
+      .map(toMessage);
+  }
+
   summary(chatId: number): { text: string; throughId: number } | null {
     const row = this.sql
       .exec<{ text: string; through_message_id: number }>(
