@@ -3,7 +3,18 @@
 **Cepot: your free personal AI agent on Telegram.**
 It remembers, plans, researches and reminds, for $0, on your own Cloudflare account.
 
-> 🚧 Work in progress. Today Cepot only echoes your messages back. The AI agent arrives in the next milestones.
+> 🚧 Work in progress. Cepot now chats with free AI models, remembers facts, and asks you questions with buttons. Content and customer tools arrive in the next milestones.
+
+## What it does today
+
+- **Chats** using free models (Workers AI and OpenRouter `:free` models), with an ordered fallback: if one model is busy or out of quota, Cepot tries the next.
+- **Remembers** facts and preferences across days, and can search your past conversation.
+- **Asks you** with option buttons when a request is ambiguous, and asks for approval before deleting a memory.
+- **Free by default.** Paid models are refused unless you set `ALLOW_PAID_MODELS=true`.
+
+Commands: `/help`, `/memory`, `/forget <id>`, `/usage`, `/model`, `/reset`. Only the owner can change models (`/model chat openrouter/some/model:free, workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast`; `/model reset` restores the defaults).
+
+Cloudflare's free plan allows about 50 outgoing requests per Durable Object wake-up and 10,000 Workers AI "neurons" a day. OpenRouter's free models allow about 50 requests a day. Cepot counts every call, spreads work across wake-ups, and tells you when the daily quota is used up (it resets at 07:00 WIB).
 
 ## Quick start (developers)
 
