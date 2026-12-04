@@ -3,7 +3,7 @@ import { parseConfig, type CepotConfig } from "../config";
 import { runMigrations } from "../db/migrations";
 import { HistoryStore } from "../history/store";
 import { MemoryStore } from "../memory/store";
-import { findBudgetExhausted } from "../models/errors";
+import { AllModelsFailedError, findBudgetExhausted } from "../models/errors";
 import { UsageStore } from "../models/usage";
 import { SubrequestBudget } from "../runtime/budget";
 import { TelegramApiError, type InlineButton } from "../telegram/client";
@@ -16,6 +16,7 @@ import { COPY } from "./copy";
 import { createDeps, type AgentDeps } from "./deps";
 import { InteractionStore, type Interaction } from "./interactions";
 import { TURN_START_RESERVE, TurnRunner, type RunOutcome } from "./runner";
+import { SUMMARY_TRIGGER, summarizeChat } from "./summarizer";
 
 const DAY_MS = 86_400_000;
 const PROCESSED_UPDATE_RETENTION_MS = 7 * DAY_MS;
@@ -25,8 +26,6 @@ const WIB_OFFSET_MS = 7 * 3_600_000;
  * picks the due jobs when an alarm starts), and every alarm starts with a fresh subrequest budget.
  */
 export const DEFER_SECONDS = 2;
-/** After a reply, queue the rolling summary once the chat has more unsummarized messages than this. */
-const SUMMARY_TRIGGER = 30;
 
 /** The update a turn answers, and who sent it where. */
 export interface TurnRef {
@@ -326,8 +325,29 @@ export class CepotAgent extends Agent<Env> {
     }
   }
 
-  /** Queued after a reply once the chat has more than SUMMARY_TRIGGER unsummarized messages. Task 16 fills it in. */
-  async summarize(_p: { chatId: number }): Promise<void> {}
+  /**
+   * Queued after a reply once the chat has more than SUMMARY_TRIGGER unsummarized messages. A failed
+   * model run is retried at the next trigger; a spent budget reschedules it. Never touches the reply.
+   */
+  async summarize(p: { chatId: number }): Promise<void> {
+    if (!this.budget.canAfford(3)) {
+      await this.schedule(DEFER_SECONDS, "summarize", p);
+      return;
+    }
+    try {
+      await summarizeChat(p.chatId, { history: this.history, router: this.d.router, now: this.d.now });
+    } catch (err) {
+      if (findBudgetExhausted(err)) {
+        await this.schedule(DEFER_SECONDS, "summarize", p);
+        return;
+      }
+      if (err instanceof AllModelsFailedError) {
+        console.error(`cepot: summary for chat ${p.chatId} failed: every model failed; retrying at the next trigger`);
+        return;
+      }
+      throw err;
+    }
+  }
 
   /** Daily: forget update IDs older than 7 days (Telegram never retries that late). */
   async cleanup(): Promise<void> {
