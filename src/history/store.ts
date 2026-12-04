@@ -89,19 +89,25 @@ export class HistoryStore {
     return Number(row.n);
   }
 
-  /** Full-text search within one chat, newest first. Never throws on odd input. */
-  search(chatId: number, query: string, limit = 5): StoredMessage[] {
+  /**
+   * Full-text search within one chat, best match first (ties newest first). `excludeUpdateId` leaves out
+   * the messages of that update (the current question). Never throws on odd input.
+   */
+  search(chatId: number, query: string, limit = 5, excludeUpdateId?: number): StoredMessage[] {
     const match = ftsQuery(query);
     if (match === null) return [];
     return this.sql
       .exec<MessageRow>(
-        `SELECT m.id, m.role, m.text, m.created_at FROM messages_fts
+        `SELECT m.id, m.role, m.text, m.update_id, m.created_at FROM messages_fts
          JOIN messages m ON m.id = messages_fts.rowid
          WHERE messages_fts MATCH ? AND m.chat_id = ?
-         ORDER BY m.id DESC
+           AND (? IS NULL OR m.update_id IS NULL OR m.update_id <> ?)
+         ORDER BY bm25(messages_fts), m.id DESC
          LIMIT ?`,
         match,
         chatId,
+        excludeUpdateId ?? null,
+        excludeUpdateId ?? null,
         limit,
       )
       .toArray()

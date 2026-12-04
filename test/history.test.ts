@@ -14,7 +14,7 @@ function withStore(fn: (store: HistoryStore, sql: SqlStorage) => void): Promise<
   });
 }
 
-function add(sql: SqlStorage, chatId: number, role: "user" | "assistant", text: string, at = NOW): number {
+function add(sql: SqlStorage, chatId: number, role: "user" | "assistant", text: string, at = NOW, updateId: number | null = null): number {
   return sql
     .exec<{ id: number }>(
       "INSERT INTO messages (chat_id, role, text, html, update_id, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
@@ -22,7 +22,7 @@ function add(sql: SqlStorage, chatId: number, role: "user" | "assistant", text: 
       role,
       text,
       role === "assistant" ? `<b>${text}</b>` : null,
-      null,
+      updateId,
       at,
     )
     .one().id;
@@ -77,6 +77,25 @@ describe("HistoryStore", () => {
       add(sql, 2, "user", "paket Turki di chat lain");
       expect(store.search(1, "paket Turki").map((m) => m.id)).toEqual([c, a]);
       expect(store.search(1, "paket Turki", 1).map((m) => m.id)).toEqual([c]);
+    }));
+
+  it("search ranks the best match first even when many newer messages match only part of the query", () =>
+    withStore((store, sql) => {
+      const a = add(sql, 1, "user", "Kemarin aku tanya paket Turki 8 hari");
+      const b = add(sql, 1, "assistant", "Paket Turki mulai 20 juta");
+      for (const t of ["paket Reguler", "paket Plus", "paket Reguler 2", "paket Plus 2", "paket Reguler 3", "paket Plus 3"]) add(sql, 1, "user", t);
+      const ids = store.search(1, "paket Turki").map((m) => m.id);
+      expect(ids.slice(0, 2).sort()).toEqual([a, b].sort());
+    }));
+
+  it("search excludes the message of the current update and returns update ids", () =>
+    withStore((store, sql) => {
+      const a = add(sql, 1, "user", "paket Turki lama", NOW, 11);
+      add(sql, 1, "user", "paket Turki sekarang?", NOW, 12);
+      const got = store.search(1, "paket Turki", 5, 12);
+      expect(got.map((m) => m.id)).toEqual([a]);
+      expect(got[0]!.updateId).toBe(11);
+      expect(store.search(1, "paket Turki")).toHaveLength(2);
     }));
 
   it("search never throws on FTS syntax and returns [] for unusable input", () =>

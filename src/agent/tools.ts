@@ -11,7 +11,12 @@ export interface ToolContext {
   fromId: number;
   memory: MemoryStore;
   history: HistoryStore;
+  /** The update being answered; its own stored message is left out of search_history. */
+  updateId?: number;
 }
+
+// Llama 3.3 sends scalars as strings. z.coerce.boolean() would turn "false" into true, so map the strings by hand.
+const looseBoolean = z.preprocess((v) => (v === "true" ? true : v === "false" ? false : v), z.boolean());
 
 // Some models send numeric ids as strings ("12"), so ids are coerced.
 const memoryId = z.coerce.number().int().positive().describe("ID memori (angka setelah tanda #)");
@@ -33,7 +38,7 @@ export function buildTools(ctx: ToolContext): ToolSet {
       inputSchema: z.object({
         text: z.string().min(1).max(500).describe("Isi memori, satu kalimat singkat dan jelas"),
         kind: z.enum(["fact", "preference"]).default("fact").describe("fact = fakta; preference = selera atau cara kerja yang disukai"),
-        forMe: z.boolean().optional().describe("true = hanya untuk pengguna ini; kosong = untuk seluruh workspace"),
+        forMe: looseBoolean.optional().describe("true = hanya untuk pengguna ini; kosong = untuk seluruh workspace"),
       }),
       execute: async ({ text, kind, forMe }) => {
         const scope: MemoryScope = forMe ? `user:${ctx.fromId}` : "workspace";
@@ -80,7 +85,7 @@ export function buildTools(ctx: ToolContext): ToolSet {
         query: z.string().min(1).max(200).describe("Kata kunci yang dicari"),
       }),
       execute: async ({ query }) => ({
-        messages: ctx.history.search(ctx.chatId, query).map((m) => ({
+        messages: ctx.history.search(ctx.chatId, query, 5, ctx.updateId).map((m) => ({
           role: m.role,
           text: m.text.length > 500 ? `${m.text.slice(0, 500)}…` : m.text,
           at: new Date(m.createdAt).toISOString(),

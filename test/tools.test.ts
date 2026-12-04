@@ -15,12 +15,12 @@ const USER = 7;
 
 type Tools = ReturnType<typeof buildTools>;
 
-function withTools(fn: (tools: Tools, memory: MemoryStore, sql: SqlStorage) => Promise<void>): Promise<void> {
+function withTools(fn: (tools: Tools, memory: MemoryStore, sql: SqlStorage) => Promise<void>, updateId?: number): Promise<void> {
   return runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
     const sql = state.storage.sql;
     const memory = new MemoryStore(sql, () => NOW);
     const history = new HistoryStore(sql);
-    await fn(buildTools({ chatId: CHAT, fromId: USER, memory, history }), memory, sql);
+    await fn(buildTools({ chatId: CHAT, fromId: USER, memory, history, updateId }), memory, sql);
   });
 }
 
@@ -127,6 +127,39 @@ describe("tools", () => {
       expect(res.messages).toHaveLength(1);
       expect(res.messages[0]).toMatchObject({ role: "user", text: "pesan kopi arabika dua kilo" });
     }));
+
+  it("search_history leaves out the message of the current update", () =>
+    withTools(async (tools, _memory, sql) => {
+      const add = (text: string, updateId: number) =>
+        sql.exec(
+          "INSERT INTO messages (chat_id, role, text, html, update_id, created_at) VALUES (?, 'user', ?, NULL, ?, ?)",
+          CHAT,
+          text,
+          updateId,
+          NOW,
+        );
+      add("paket Turki kemarin", 41);
+      add("paket Turki lagi?", 42);
+      const res = (await run(tools, "search_history", { query: "paket Turki" })) as { messages: { text: string }[] };
+      expect(res.messages.map((m) => m.text)).toEqual(["paket Turki kemarin"]);
+    }, 42));
+
+  describe("remember forMe schema", () => {
+    it("accepts booleans and the strings true/false, never turning \"false\" into true", () =>
+      withTools(async (tools) => {
+        const s = schemaOf(tools, "remember");
+        const forMe = (v: unknown) => {
+          const r = s.safeParse({ text: "x", forMe: v });
+          return r.success ? (r.data as { forMe?: boolean }).forMe : "invalid";
+        };
+        expect(forMe(true)).toBe(true);
+        expect(forMe(false)).toBe(false);
+        expect(forMe("true")).toBe(true);
+        expect(forMe("false")).toBe(false);
+        expect(forMe(undefined)).toBeUndefined();
+        expect(forMe("maybe")).toBe("invalid");
+      }));
+  });
 
   describe("ask_user schema", () => {
     const q = "Maksudnya yang mana?";

@@ -312,16 +312,18 @@ export class CepotAgent extends Agent<Env> {
     }
   }
 
-  /** Telegram answers 400 when the message is unchanged or gone; neither matters. A 429 or a spent budget propagates. */
+  /**
+   * The edit is cosmetic: whatever goes wrong (400 unchanged or gone, 403, 5xx, a network failure), the
+   * resume must still happen. Only a 429 or a spent budget propagates, to be deferred.
+   */
   private async editQuietly(chatId: number, messageId: number, html: string): Promise<void> {
     try {
       await this.d.telegram.editMessageText(chatId, messageId, html);
     } catch (err) {
-      if (err instanceof TelegramApiError && err.status === 400 && err.retryAfter === undefined) {
-        console.warn("cepot: editMessageText skipped:", err.description);
-        return;
-      }
-      throw err;
+      if (findBudgetExhausted(err)) throw err;
+      if (err instanceof TelegramApiError && err.retryAfter !== undefined) throw err;
+      // No message text: it could carry request details.
+      console.warn(`cepot: editMessageText skipped (${err instanceof TelegramApiError ? err.status : "error"})`);
     }
   }
 
@@ -355,6 +357,9 @@ export class CepotAgent extends Agent<Env> {
       "DELETE FROM processed_updates WHERE received_at < ?",
       this.d.now() - PROCESSED_UPDATE_RETENTION_MS,
     );
+    const cutoff = this.d.now() - PROCESSED_UPDATE_RETENTION_MS;
+    this.ctx.storage.sql.exec("DELETE FROM turn_runs WHERE status IN ('done', 'failed') AND updated_at < ?", cutoff);
+    this.ctx.storage.sql.exec("DELETE FROM pending_interactions WHERE resolved_at IS NOT NULL AND resolved_at < ?", cutoff);
   }
 
   /** A command, or the model turn: started when the update has no run yet, otherwise continued. */

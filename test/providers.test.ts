@@ -1,4 +1,6 @@
-import { describe, it, expect, vi } from "vitest";
+import { generateText } from "ai";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { countingAi, countingFetch, SubrequestBudget } from "../src/runtime/budget";
 import type { CepotConfig } from "../src/config";
 import { createModelFactory, MissingProviderKeyError } from "../src/models/providers";
 
@@ -16,8 +18,13 @@ function config(providerKeys: CepotConfig["providerKeys"] = {}): CepotConfig {
   };
 }
 
-const fakeFetch = vi.fn(async () => new Response("{}")) as unknown as typeof fetch;
-const fakeAi = { run: vi.fn() } as unknown as Ai;
+// Fresh fakes per test, so call counts never depend on test order.
+let fakeFetch: typeof fetch & ReturnType<typeof vi.fn>;
+let fakeAi: Ai & { run: ReturnType<typeof vi.fn> };
+beforeEach(() => {
+  fakeFetch = vi.fn(async () => new Response("{}")) as never;
+  fakeAi = { run: vi.fn() } as never;
+});
 
 describe("createModelFactory", () => {
   it("does not throw when created with no keys at all", () => {
@@ -96,5 +103,52 @@ describe("createModelFactory", () => {
       { fetch: fakeFetch },
     );
     expect((keyless({ provider: "openai-compatible", model: "llama3" }) as { modelId: string }).modelId).toBe("llama3");
+  });
+});
+
+describe("providers call the counting fetch and binding", () => {
+  const chatCompletion = () =>
+    Response.json({
+      id: "c1",
+      object: "chat.completion",
+      created: 1,
+      model: "x",
+      choices: [{ index: 0, message: { role: "assistant", content: "hai" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    });
+
+  async function callOnce(model: ReturnType<ReturnType<typeof createModelFactory>>): Promise<void> {
+    // A failed call is fine: the subrequest is spent either way.
+    await generateText({ model, prompt: "halo", maxRetries: 0 }).catch(() => {});
+  }
+
+  for (const [name, spec, keys] of [
+    ["openrouter", { provider: "openrouter", model: "x:free" }, { openrouter: "k" }],
+    ["openai", { provider: "openai", model: "gpt-x" }, { openai: "k" }],
+    ["anthropic", { provider: "anthropic", model: "claude-x" }, { anthropic: "k" }],
+  ] as const) {
+    it(`${name} requests go through countingFetch`, async () => {
+      const budget = new SubrequestBudget();
+      const inner = vi.fn(async () => chatCompletion());
+      const factory = createModelFactory(config(keys), {
+        fetch: countingFetch(budget, inner as unknown as typeof fetch),
+        ai: countingAi(budget, fakeAi),
+      });
+      await callOnce(factory(spec));
+      expect(inner).toHaveBeenCalledTimes(1);
+      expect(budget.spent).toBe(1);
+    });
+  }
+
+  it("workers-ai requests go through countingAi", async () => {
+    const budget = new SubrequestBudget();
+    const ai = { run: vi.fn(async () => ({ response: "hai" })) } as unknown as Ai;
+    const factory = createModelFactory(config(), {
+      fetch: countingFetch(budget, vi.fn() as unknown as typeof fetch),
+      ai: countingAi(budget, ai),
+    });
+    await callOnce(factory({ provider: "workers-ai", model: "@cf/x" }));
+    expect(ai.run).toHaveBeenCalledTimes(1);
+    expect(budget.spent).toBe(1);
   });
 });

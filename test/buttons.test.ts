@@ -233,6 +233,34 @@ describe("buttons", () => {
     });
   });
 
+  it("a 5xx or network failure on the cosmetic edit still resumes the run, sending the reply once", async () => {
+    for (const status of [500, 0, 403]) {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const { sent, editErrors } = setup(agent, state, [ask(), { text: "Lanjut." }]);
+        editErrors.push(new TelegramApiError("editMessageText", status, "boom"));
+        received(state, 1);
+        await agent.handleTurn(textUpdate(1, "buat"));
+        received(state, 2);
+        await agent.handleButton(press(2, "q:1:0"));
+        expect(sent.filter((s) => s.html === "Lanjut.")).toHaveLength(1);
+        expect(agent.getSchedules().filter((x) => x.callback === "settlePress")).toHaveLength(0);
+      });
+    }
+  });
+
+  it("a 429 on the edit still defers the edit and the resume", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const { sent, editErrors } = setup(agent, state, [ask(), { text: "Lanjut." }]);
+      editErrors.push(new TelegramApiError("editMessageText", 429, "Too Many Requests", 3));
+      received(state, 1);
+      await agent.handleTurn(textUpdate(1, "buat"));
+      received(state, 2);
+      await agent.handleButton(press(2, "q:1:0"));
+      expect(sent.map((s) => s.html)).not.toContain("Lanjut.");
+      expect(agent.getSchedules().filter((x) => x.callback === "settlePress")).toHaveLength(1);
+    });
+  });
+
   it("a budget refusal on the edit leaves a follow-up that finishes the edit and the resume", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
       const m = new MemoryStore(state.storage.sql, () => NOW).remember("workspace", "fact", "x");

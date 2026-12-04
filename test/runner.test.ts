@@ -342,7 +342,9 @@ describe("TurnRunner", () => {
       expect(code).toMatch(/^[0-9a-z]{6}$/);
       expect(h.row(13)).toMatchObject({ status: "failed", error_code: code });
       // A failed run is final: loading it again returns the same code without another model call.
-      expect(await h.runner.start(turn(13))).toMatchObject({ kind: "failed", errorCode: code });
+      // The quota copy survives a reload (a retried failure notice must not say "busy").
+      expect(await h.runner.start(turn(13))).toMatchObject({ kind: "failed", errorCode: code, allQuota: true });
+      expect(await h.runner.resume(13)).toMatchObject({ kind: "failed", errorCode: code, allQuota: true });
       expect(h.calls()).toBe(1);
     });
   });
@@ -351,6 +353,7 @@ describe("TurnRunner", () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
       const h = harness(state, [new Error("Rate limit exceeded")]);
       expect(await h.runner.start(turn(14))).toMatchObject({ kind: "failed", allQuota: false });
+      expect(await h.runner.resume(14)).toMatchObject({ kind: "failed", allQuota: false });
     });
   });
 

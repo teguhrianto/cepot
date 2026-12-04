@@ -34,10 +34,10 @@ function resetToUnmigrated(state: DurableObjectState) {
 }
 
 describe("migration v2", () => {
-  it("brings the schema to version 2 and is idempotent", async () => {
+  it("brings the schema to version 3 and is idempotent", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage)).toBe(2);
-      expect(runMigrations(state.storage)).toBe(2);
+      expect(runMigrations(state.storage)).toBe(3);
+      expect(runMigrations(state.storage)).toBe(3);
     });
   });
 
@@ -53,7 +53,7 @@ describe("migration v2", () => {
       resetToUnmigrated(state);
       expect(runMigrations(state.storage, [MIGRATIONS[0]!])).toBe(1);
       const id = insertMessage(state, 1, "paspor Bu A");
-      expect(runMigrations(state.storage)).toBe(2);
+      expect(runMigrations(state.storage)).toBe(3);
       expect(ids(state, "SELECT rowid FROM messages_fts WHERE messages_fts MATCH 'paspor'")).toEqual([id]);
     });
   });

@@ -91,6 +91,8 @@ export const MIGRATIONS: string[] = [
      resolution TEXT
    );
    CREATE INDEX pending_open ON pending_interactions (chat_id, resolved_at);`,
+  // v3: remember whether a failed run was out of quota, so a retried failure notice shows the same copy
+  `ALTER TABLE turn_runs ADD COLUMN all_quota INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 /**

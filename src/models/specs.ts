@@ -105,7 +105,13 @@ export function loadRoleModels(
         else dropped.push(spec);
       }
     }
-    roles[role] = kept.length > 0 ? kept : defaultsFor(role);
+    const list = kept.length > 0 ? kept : defaultsFor(role);
+    // Workers AI is the last resort for every role (spec §5.1), whatever the override says.
+    if (!list.some((m) => m.provider === "workers-ai")) {
+      const fallback = DEFAULT_ROLE_MODELS[role].find((m) => m.provider === "workers-ai");
+      if (fallback) list.push({ ...fallback });
+    }
+    roles[role] = list;
   }
   return { roles, dropped };
 }

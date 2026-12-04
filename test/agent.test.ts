@@ -19,17 +19,17 @@ const LONG_REPLY = "A".repeat(3000) + "\n" + "B".repeat(3000);
 describe("migrations", () => {
   it("are idempotent and create processed_updates", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage)).toBe(2);
-      expect(runMigrations(state.storage)).toBe(2);
+      expect(runMigrations(state.storage)).toBe(3);
+      expect(runMigrations(state.storage)).toBe(3);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates")).toBe(0);
     });
   });
 
   it("roll back a migration that fails halfway, leaving the version unchanged", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      const broken = [MIGRATIONS[0]!, MIGRATIONS[1]!, "CREATE TABLE half_done (x); CREATE TABLE processed_updates (y);"];
+      const broken = [...MIGRATIONS, "CREATE TABLE half_done (x); CREATE TABLE processed_updates (y);"];
       expect(() => runMigrations(state.storage, broken)).toThrow();
-      expect(count(state, "SELECT version AS n FROM schema_version")).toBe(2);
+      expect(count(state, "SELECT version AS n FROM schema_version")).toBe(MIGRATIONS.length);
       expect(count(state, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'half_done'")).toBe(0);
     });
   });
@@ -184,6 +184,33 @@ describe("CepotAgent", () => {
       await agent.cleanup();
       const ids = state.storage.sql.exec<{ update_id: number }>("SELECT update_id FROM processed_updates").toArray();
       expect(ids.map((r) => r.update_id)).toEqual([8]);
+    });
+  });
+
+  it("cleanup prunes old done/failed runs and old resolved interactions, never live ones", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      useFakes(agent, state);
+      const sql = state.storage.sql;
+      const run = (id: number, status: string, at: number) =>
+        sql.exec("INSERT INTO turn_runs (update_id, chat_id, from_id, messages_json, status, updated_at) VALUES (?, 1, 1, '[]', ?, ?)", id, status, at);
+      run(1, "done", NOW - 8 * DAY);
+      run(2, "failed", NOW - 8 * DAY);
+      run(3, "done", NOW - DAY);
+      run(4, "running", NOW - 30 * DAY);
+      run(5, "waiting", NOW - 30 * DAY);
+      run(6, "deferred", NOW - 30 * DAY);
+      const inter = (resolvedAt: number | null) =>
+        sql.exec(
+          "INSERT INTO pending_interactions (kind, chat_id, from_id, payload_json, payload_hash, created_at, resolved_at) VALUES ('question', 1, 1, '{}', 'h', ?, ?)",
+          NOW - 30 * DAY,
+          resolvedAt,
+        );
+      inter(NOW - 8 * DAY);
+      inter(NOW - DAY);
+      inter(null);
+      await agent.cleanup();
+      expect(sql.exec<{ update_id: number }>("SELECT update_id FROM turn_runs ORDER BY update_id").toArray().map((r) => r.update_id)).toEqual([3, 4, 5, 6]);
+      expect(sql.exec<{ id: number }>("SELECT id FROM pending_interactions ORDER BY id").toArray().map((r) => r.id)).toEqual([2, 3]);
     });
   });
 });

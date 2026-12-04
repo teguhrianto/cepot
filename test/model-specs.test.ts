@@ -114,4 +114,25 @@ describe("loadRoleModels", () => {
     r.roles.chat.push({ provider: "workers-ai", model: "zzz" });
     expect(DEFAULT_ROLE_MODELS.chat.find((m) => m.model === "zzz")).toBeUndefined();
   });
+
+  it("appends the default Workers AI spec to a role whose override has none", () => {
+    const r = loadRoleModels(JSON.stringify({ chat: ["openrouter/x:free"] }), opts);
+    const defaultWai = DEFAULT_ROLE_MODELS.chat.find((m) => m.provider === "workers-ai")!;
+    expect(r.roles.chat).toEqual([{ provider: "openrouter", model: "x:free" }, defaultWai]);
+    expect(r.roles.writing).toEqual(DEFAULT_ROLE_MODELS.writing);
+  });
+
+  it("does not duplicate a Workers AI entry that is already there", () => {
+    const r = loadRoleModels(JSON.stringify({ chat: ["workers-ai/@cf/a", "openrouter/x:free"] }), opts);
+    expect(r.roles.chat).toEqual([
+      { provider: "workers-ai", model: "@cf/a" },
+      { provider: "openrouter", model: "x:free" },
+    ]);
+  });
+
+  it("appends after the paid filter, so a paid-only override ends on the defaults", () => {
+    const r = loadRoleModels(JSON.stringify({ background: ["openrouter/y:free", "anthropic/c"] }), opts);
+    const defaultWai = DEFAULT_ROLE_MODELS.background.find((m) => m.provider === "workers-ai")!;
+    expect(r.roles.background).toEqual([{ provider: "openrouter", model: "y:free" }, defaultWai]);
+  });
 });

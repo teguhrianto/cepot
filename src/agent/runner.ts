@@ -55,6 +55,8 @@ interface Run {
   steps: number;
   status: RunStatus;
   errorCode: string | null;
+  /** For a failed run: every model was out of quota. */
+  allQuota: boolean;
 }
 
 type RunRow = {
@@ -65,6 +67,7 @@ type RunRow = {
   steps: number;
   status: string;
   error_code: string | null;
+  all_quota: number;
 };
 
 interface ToolCall {
@@ -125,6 +128,7 @@ export class TurnRunner {
       steps: 0,
       status: "running",
       errorCode: null,
+      allQuota: false,
     };
     this.save(run);
     return this.loop(run);
@@ -158,15 +162,14 @@ export class TurnRunner {
   private proceed(run: Run): Promise<RunOutcome> {
     if (run.status === "done") return Promise.resolve({ kind: "reply", markdown: replyText(run) });
     if (run.status === "failed") {
-      // Whether every model was out of quota isn't stored; the code is what links the reply to the logs.
-      return Promise.resolve({ kind: "failed", errorCode: run.errorCode ?? newErrorCode(), allQuota: false });
+      return Promise.resolve({ kind: "failed", errorCode: run.errorCode ?? newErrorCode(), allQuota: run.allQuota });
     }
     return this.loop(run);
   }
 
   private async loop(run: Run): Promise<RunOutcome> {
     const { router, budget, memory, history } = this.deps;
-    const tools = buildTools({ chatId: run.chatId, fromId: run.fromId, memory, history });
+    const tools = buildTools({ chatId: run.chatId, fromId: run.fromId, memory, history, updateId: run.updateId });
 
     for (;;) {
       const pause = this.settleOpenCalls(run);
@@ -302,6 +305,7 @@ export class TurnRunner {
     const errorCode = newErrorCode();
     run.status = "failed";
     run.errorCode = errorCode;
+    run.allQuota = err.allQuota;
     this.save(run);
     // The message names each model and its failure kind only, never an upstream body.
     console.error(`turn ${run.updateId} failed [${errorCode}]: ${err.message}`);
@@ -316,7 +320,7 @@ export class TurnRunner {
   private load(updateId: number): Run | null {
     const row = this.deps.sql
       .exec<RunRow>(
-        "SELECT update_id, chat_id, from_id, messages_json, steps, status, error_code FROM turn_runs WHERE update_id = ?",
+        "SELECT update_id, chat_id, from_id, messages_json, steps, status, error_code, all_quota FROM turn_runs WHERE update_id = ?",
         updateId,
       )
       .toArray()[0];
@@ -329,16 +333,17 @@ export class TurnRunner {
       steps: Number(row.steps),
       status: row.status as RunStatus,
       errorCode: row.error_code,
+      allQuota: Number(row.all_quota) === 1,
     };
   }
 
   private save(run: Run): void {
     this.deps.sql.exec(
-      `INSERT INTO turn_runs (update_id, chat_id, from_id, messages_json, steps, status, error_code, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO turn_runs (update_id, chat_id, from_id, messages_json, steps, status, error_code, all_quota, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (update_id) DO UPDATE SET
          messages_json = excluded.messages_json, steps = excluded.steps, status = excluded.status,
-         error_code = excluded.error_code, updated_at = excluded.updated_at`,
+         error_code = excluded.error_code, all_quota = excluded.all_quota, updated_at = excluded.updated_at`,
       run.updateId,
       run.chatId,
       run.fromId,
@@ -346,6 +351,7 @@ export class TurnRunner {
       run.steps,
       run.status,
       run.errorCode,
+      run.allQuota ? 1 : 0,
       this.deps.now(),
     );
   }
