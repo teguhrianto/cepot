@@ -4,13 +4,17 @@ export interface StoredMessage {
   id: number;
   role: "user" | "assistant";
   text: string;
+  /** The update this message answers or came from; null for messages stored without one. */
+  updateId: number | null;
   createdAt: number;
 }
 
-type MessageRow = { id: number; role: string; text: string; created_at: number };
+type MessageRow = { id: number; role: string; text: string; update_id: number | null; created_at: number };
 
 function toMessage(r: MessageRow): StoredMessage {
-  return { id: Number(r.id), role: r.role as StoredMessage["role"], text: r.text, createdAt: Number(r.created_at) };
+  return { id: Number(r.id), role: r.role as StoredMessage["role"], text: r.text,
+    updateId: r.update_id === null ? null : Number(r.update_id),
+    createdAt: Number(r.created_at) };
 }
 
 /** Per-chat message history: recent context, a rolling summary of older messages, and full-text search. */
@@ -21,7 +25,7 @@ export class HistoryStore {
   recent(chatId: number, limit: number, afterId = 0): StoredMessage[] {
     return this.sql
       .exec<MessageRow>(
-        `SELECT id, role, text, created_at FROM messages
+        `SELECT id, role, text, update_id, created_at FROM messages
          WHERE chat_id = ? AND id > ?
          ORDER BY id DESC
          LIMIT ?`,

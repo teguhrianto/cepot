@@ -12,6 +12,7 @@ import { MemoryStore } from "../src/memory/store";
 import { AllModelsFailedError } from "../src/models/errors";
 import { DEFAULT_ROLE_MODELS, formatModelSpec, parseModelSpec } from "../src/models/specs";
 import { BudgetExhaustedError, SubrequestBudget } from "../src/runtime/budget";
+import { TelegramApiError } from "../src/telegram/client";
 import {
   count,
   fakeTelegram,
@@ -408,6 +409,95 @@ describe("deferral and continuation", () => {
       for (const u of updates) expect(repliedAt(state, u.updateId)).toBe(NOW);
     });
   }, 20_000);
+});
+
+describe("overlapping dispatch (exclusive guard)", () => {
+  /** Holds the model's first call until `release()`, so a second dispatch can arrive mid-turn. */
+  function gated(agent: CepotAgent, model: ReturnType<typeof scriptedModel>) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const inner = model.doGenerate;
+    model.doGenerate = async (o) => {
+      await gate;
+      return inner(o);
+    };
+    return { release };
+  }
+  const followUps = (agent: CepotAgent) => agent.getSchedules<ContinuePayload>().filter((x) => x.callback === "continueTurn");
+
+  it("a skipped overlapping dispatch leaves a scheduled follow-up carrying the text", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const model = scriptedModel([{ text: "Selesai." }]);
+      const g = gated(agent, model);
+      const { sent } = useFakes(agent, state, { model });
+      received(state, 1);
+      const first = agent.handleTurn(textUpdate(1, "halo"));
+      await sleep(20);
+      await agent.handleTurn(textUpdate(1, "halo")); // overlaps: skipped
+      expect(followUps(agent).map((x) => x.payload)).toEqual([{ updateId: 1, chatId: OWNER, fromId: OWNER, text: "halo" }]);
+      expect(followUps(agent)[0]).toMatchObject({ type: "delayed", delayInSeconds: DEFER_SECONDS });
+      g.release();
+      await first;
+      expect(sent).toHaveLength(1);
+      // The follow-up after a completed reply sends nothing and schedules nothing more.
+      await agent.continueTurn(followUps(agent)[0]!.payload!);
+      expect(sent).toHaveLength(1);
+      expect(followUps(agent)).toHaveLength(1);
+    });
+  });
+
+  it("when the first run fails transiently after the skip, the follow-up delivers exactly one reply", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const model = scriptedModel([{ text: "Selesai." }]);
+      const g = gated(agent, model);
+      const { sent, calls } = useFakes(agent, state, { model, telegram: fakeTelegram({ fail: [1] }) });
+      received(state, 1);
+      const first = agent.handleTurn(textUpdate(1, "halo")).catch((e) => e);
+      await sleep(20);
+      await agent.continueTurn({ updateId: 1, chatId: OWNER, fromId: OWNER, text: "halo" }); // overlaps: skipped
+      g.release();
+      expect(await first).toBeInstanceOf(TelegramApiError);
+      expect(sent).toHaveLength(0);
+      expect(repliedAt(state, 1)).toBeNull();
+      const [followUp] = followUps(agent);
+      expect(followUp).toBeDefined();
+      await agent.continueTurn(followUp!.payload!);
+      expect(sent.map((x) => x.html)).toEqual(["Selesai."]);
+      expect(calls()).toBe(1);
+      expect(repliedAt(state, 1)).toBe(NOW);
+    });
+  });
+
+  it("an unsupported message skipped as busy is followed up with handleTurn", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      const tg = fakeTelegram();
+      const send = tg.telegram.sendMessage;
+      tg.telegram.sendMessage = async (...a) => {
+        await gate;
+        return send(...a);
+      };
+      useFakes(agent, state, { telegram: tg });
+      received(state, 1);
+      const update = { kind: "unsupported", updateId: 1, chatId: OWNER, fromId: OWNER } as unknown as Parameters<CepotAgent["handleTurn"]>[0];
+      const first = agent.handleTurn(update);
+      await sleep(20);
+      await agent.handleTurn(update);
+      expect(agent.getSchedules().filter((x) => x.callback === "handleTurn")).toHaveLength(1);
+      release();
+      await first;
+      expect(tg.sent).toHaveLength(1);
+    });
+  });
+
+  it("a continuation with neither text nor a saved run throws instead of dropping the update", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      useFakes(agent, state);
+      received(state, 1);
+      await expect(agent.continueTurn({ updateId: 1, chatId: OWNER, fromId: OWNER })).rejects.toThrow(/no turn run/);
+    });
+  });
 });
 
 describe("createDeps", () => {

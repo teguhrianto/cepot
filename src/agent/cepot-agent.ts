@@ -53,6 +53,7 @@ export class CepotAgent extends Agent<Env> {
 
   /** Updates this isolate is working on right now (see `exclusive`). */
   private readonly busy = new Set<number>();
+  private inFlightAlarms = 0;
   private config?: CepotConfig;
   private readonly memory: MemoryStore;
   private readonly history: HistoryStore;
@@ -78,9 +79,19 @@ export class CepotAgent extends Agent<Env> {
     return (this.config ??= parseConfig(this.env as unknown as Record<string, unknown>));
   }
 
+  /**
+   * Overlapping alarm invocations share this isolate and its budget, so only the first of several
+   * concurrent alarms resets it; a later one would wipe the spend of work still running. `finally`
+   * always runs in the isolate, and an isolate's death resets the field, so the worst case is
+   * over-counting, which only causes extra deferrals.
+   */
   async alarm(): Promise<void> {
-    this.budget.reset();
-    return super.alarm();
+    if (this.inFlightAlarms++ === 0) this.budget.reset();
+    try {
+      return await super.alarm();
+    } finally {
+      this.inFlightAlarms--;
+    }
   }
 
   async onStart(): Promise<void> {
@@ -110,7 +121,12 @@ export class CepotAgent extends Agent<Env> {
     // Button presses are routed to the paused turn they belong to by a later task.
     if (update.kind === "ignored" || update.kind === "button") return;
     const { updateId, chatId, fromId } = update;
-    await this.exclusive(updateId, async () => {
+    const turn: ContinuePayload = { updateId, chatId, fromId, text: update.kind === "text" ? update.text : undefined };
+    const onBusy = () =>
+      update.kind === "unsupported"
+        ? this.schedule(DEFER_SECONDS, "handleTurn", update)
+        : this.schedule(DEFER_SECONDS, "continueTurn", turn);
+    await this.exclusive(updateId, onBusy, async () => {
       if (this.isReplied(updateId)) return;
       if (update.kind === "unsupported") {
         // Not a turn: an open question stays answerable. A retry comes back here.
@@ -125,7 +141,6 @@ export class CepotAgent extends Agent<Env> {
         return;
       }
       this.interactions.supersedeOpen(chatId);
-      const turn: ContinuePayload = { updateId, chatId, fromId, text: update.text };
       await this.orLater(updateId, () => this.runTurn(turn), (seconds) => this.schedule(seconds, "continueTurn", turn));
     });
   }
@@ -135,7 +150,7 @@ export class CepotAgent extends Agent<Env> {
    * saved run otherwise, and finishes a send that stopped part-way.
    */
   async continueTurn(p: ContinuePayload): Promise<void> {
-    await this.exclusive(p.updateId, async () => {
+    await this.exclusive(p.updateId, () => this.schedule(DEFER_SECONDS, "continueTurn", p), async () => {
       if (this.isReplied(p.updateId)) return;
       await this.orLater(p.updateId, () => this.runTurn(p), (seconds) => this.schedule(seconds, "continueTurn", p));
     });
@@ -163,9 +178,8 @@ export class CepotAgent extends Agent<Env> {
     if (this.hasRun(p.updateId)) {
       outcome = await this.runner().resume(p.updateId);
     } else if (p.text === undefined) {
-      // Unreachable: only runs that exist are continued without their text.
-      console.error(`cepot: update ${p.updateId} has no turn run to continue`);
-      return;
+      // Unreachable: only runs that exist are continued without their text. Throw, so the SDK's retry or drop is loud.
+      throw new Error(`cepot: update ${p.updateId} has no turn run to continue`);
     } else {
       this.storeMessage(p.chatId, "user", p.text, p.updateId);
       if (!this.budget.canAfford(TURN_START_RESERVE)) return this.defer(p);
@@ -304,10 +318,17 @@ export class CepotAgent extends Agent<Env> {
    * same update while the first awaits a model or Telegram. The second stops here; the first finishes
    * the turn or schedules its own continuation. Skipping (not waiting) means a stuck update can never
    * hold up the jobs behind it.
+   *
+   * The SDK counts the skipped job as done and deletes it, which would also drop the first run's own
+   * safety net (its retry is lost if it then fails with a plain error, or the isolate resets). So the
+   * skipped run leaves a durable follow-up (`onBusy`). The follow-up ends the chain by itself: it is a
+   * no-op once the update is replied, it only resumes a saved run (and sends nothing for a paused
+   * one), and it schedules another follow-up only while the update is still busy here.
    */
-  private async exclusive(updateId: number, work: () => Promise<void>): Promise<void> {
+  private async exclusive(updateId: number, onBusy: () => Promise<unknown>, work: () => Promise<void>): Promise<void> {
     if (this.busy.has(updateId)) {
-      console.warn(`cepot: update ${updateId} is already being handled; skipping the overlapping run`);
+      console.warn(`cepot: update ${updateId} is already being handled; leaving a follow-up for the overlapping run`);
+      await onBusy();
       return;
     }
     this.busy.add(updateId);

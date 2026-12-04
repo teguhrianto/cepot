@@ -114,7 +114,7 @@ export class TurnRunner {
     if (existing) return this.proceed(existing);
 
     const { messages } = buildContext(
-      { chatId: u.chatId, fromId: u.fromId, userText: u.text, today: this.deps.today() },
+      { chatId: u.chatId, fromId: u.fromId, userText: u.text, today: this.deps.today(), excludeUpdateId: u.updateId },
       this.deps,
     );
     const run: Run = {
@@ -309,7 +309,7 @@ export class TurnRunner {
   }
 
   private system(run: Run): string {
-    const input = { chatId: run.chatId, fromId: run.fromId, userText: userText(run.messages), today: this.deps.today() };
+    const input = { chatId: run.chatId, fromId: run.fromId, userText: userText(run.messages), today: this.deps.today(), excludeUpdateId: run.updateId };
     return buildContext(input, this.deps).system;
   }
 

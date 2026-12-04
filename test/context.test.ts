@@ -21,7 +21,7 @@ function withStores(fn: (s: { memory: MemoryStore; history: HistoryStore }, sql:
   });
 }
 
-function add(sql: SqlStorage, role: "user" | "assistant", text: string, chatId = CHAT): number {
+function add(sql: SqlStorage, role: "user" | "assistant", text: string, chatId = CHAT, updateId: number | null = null): number {
   return sql
     .exec<{ id: number }>(
       "INSERT INTO messages (chat_id, role, text, html, update_id, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
@@ -29,7 +29,7 @@ function add(sql: SqlStorage, role: "user" | "assistant", text: string, chatId =
       role,
       text,
       null,
-      null,
+      updateId,
       NOW,
     )
     .one().id;
@@ -202,5 +202,26 @@ describe("buildContext", () => {
       add(sql, "assistant", "yakin?");
       const { messages } = build(s, "ya");
       expect(messages.map((m) => m.content)).toEqual(["ya", "yakin?", "ya"]);
+    }));
+
+  it("excludeUpdateId drops the current update's own stored message wherever it sits (burst ordering)", () =>
+    withStores((s, sql) => {
+      add(sql, "user", "pesan 101", CHAT, 101);
+      add(sql, "assistant", "jawab 101", CHAT, 101);
+      add(sql, "user", "pesan 102", CHAT, 102);
+      add(sql, "user", "pesan 103", CHAT, 103); // stored first, deferred before it started
+      add(sql, "assistant", "jawab 102", CHAT, 102); // turn 102 then continued and replied
+      const { messages } = buildContext(
+        { chatId: CHAT, fromId: USER, userText: "pesan 103", today: TODAY, excludeUpdateId: 103 },
+        s,
+      );
+      expect(messages.map((m) => [m.role, m.content])).toEqual([
+        ["user", "pesan 101"],
+        ["assistant", "jawab 101"],
+        ["user", "pesan 102"],
+        ["assistant", "jawab 102"],
+        ["user", "pesan 103"],
+      ]);
+      expect(messages.filter((m) => m.content === "pesan 103")).toHaveLength(1);
     }));
 });

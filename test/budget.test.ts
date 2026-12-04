@@ -100,4 +100,27 @@ describe("CepotAgent budget", () => {
       expect(agent.budget.spent).toBe(0);
     });
   });
+
+  it("a second alarm starting while the first is in flight does not reset the budget", async () => {
+    const s = env.CEPOT.getByName("budget-test-1");
+    await runInDurableObject(s, async (agent: CepotAgent) => {
+      agent.deps = { now: () => 1_800_000_000_000 } as AgentDeps;
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let entered = 0;
+      // The host alarm hook runs inside every alarm: hold the first one open there.
+      (agent as unknown as { onAlarm: () => Promise<void> }).onAlarm = async () => {
+        if (entered++ === 0) await gate;
+      };
+      const first = agent.alarm();
+      await new Promise((r) => setTimeout(r, 20));
+      agent.budget.take(7); // spent by the first invocation's work
+      await agent.alarm(); // overlapping alarm, nothing due
+      expect(agent.budget.spent).toBe(7);
+      release();
+      await first;
+      await agent.alarm(); // none in flight now: resets
+      expect(agent.budget.spent).toBe(0);
+    });
+  });
 });

@@ -40,14 +40,15 @@ function capLines(lines: string[], max: number): string {
  *
  * The current user text comes from `userText`, never from history. If the caller already stored it, it is
  * the newest stored message: a trailing user message equal to `userText` is dropped so it is not sent twice.
+ * With `excludeUpdateId`, the user message stored for that update is dropped wherever it sits instead.
  * One extra message is fetched so the history still has RECENT_MESSAGES after that drop.
  * The returned messages always start with a user message and end with exactly one, `userText`.
  */
 export function buildContext(
-  input: { chatId: number; fromId: number; userText: string; today: string },
+  input: { chatId: number; fromId: number; userText: string; today: string; excludeUpdateId?: number },
   stores: { memory: MemoryStore; history: HistoryStore },
 ): { system: string; messages: ModelMessage[] } {
-  const { chatId, fromId, userText, today } = input;
+  const { chatId, fromId, userText, today, excludeUpdateId } = input;
   const scopes: MemoryScope[] = ["workspace", `user:${fromId}`];
 
   const seen = new Set<number>();
@@ -64,8 +65,15 @@ export function buildContext(
   if (summary) sections.push(`Ringkasan percakapan sebelumnya:\n${summary.text}`);
 
   const stored = stores.history.recent(chatId, RECENT_MESSAGES + 1, summary?.throughId ?? 0);
-  const last = stored.at(-1);
-  if (last && last.role === "user" && last.text === userText) stored.pop();
+  if (excludeUpdateId !== undefined) {
+    // The current update's own message may sit anywhere (a burst stores later messages first).
+    for (let i = stored.length - 1; i >= 0; i--) {
+      if (stored[i]!.role === "user" && stored[i]!.updateId === excludeUpdateId) stored.splice(i, 1);
+    }
+  } else {
+    const last = stored.at(-1);
+    if (last && last.role === "user" && last.text === userText) stored.pop();
+  }
 
   // Providers such as Anthropic reject a conversation that opens with an assistant turn, so drop leading
   // assistant messages (a summary cut or the window edge can leave one). Adjacent same-role history
