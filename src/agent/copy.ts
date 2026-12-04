@@ -35,6 +35,13 @@ export const COPY = {
     `🗑️ Hapus memori #${id}?\n\n<i>${escapeHtml(memoryText)}</i>`,
   approveForget: "Ya, hapus",
   cancel: "Batal",
+  buttonStale: "Pertanyaan ini sudah tidak berlaku.",
+  buttonNotYours: "Hanya yang meminta yang bisa menjawab.",
+  /** The edited message after a press. */
+  forgotten: (memoryText: string) => `✅ Dihapus: ${escapeHtml(memoryText)}`,
+  resetDone: "✅ Riwayat percakapan ini dihapus.",
+  cancelled: "Dibatalkan",
+  chosen: (question: string, option: string) => `${COPY.question(question)}\n\nDipilih: <b>${escapeHtml(option)}</b>`,
 
   // Commands (HTML)
   ownerOnly: "Maaf, hanya pemilik Cepot yang bisa mengubah model 🙏",

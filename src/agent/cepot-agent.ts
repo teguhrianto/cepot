@@ -10,10 +10,11 @@ import { TelegramApiError, type InlineButton } from "../telegram/client";
 import { splitMessage } from "../telegram/format";
 import { toTelegramHtml } from "../telegram/markdown";
 import type { ParsedUpdate } from "../telegram/types";
+import { notFound } from "./tools";
 import { handleCommand, type CommandContext, type CommandResult } from "./commands";
 import { COPY } from "./copy";
 import { createDeps, type AgentDeps } from "./deps";
-import { InteractionStore } from "./interactions";
+import { InteractionStore, type Interaction } from "./interactions";
 import { TURN_START_RESERVE, TurnRunner, type RunOutcome } from "./runner";
 
 const DAY_MS = 86_400_000;
@@ -41,6 +42,21 @@ export interface TurnRef {
  */
 export interface ContinuePayload extends TurnRef {
   text?: string;
+}
+
+type ButtonUpdate = Extract<ParsedUpdate, { kind: "button" }>;
+
+/**
+ * What is left to do after a press resolved its interaction: edit the message, then resume the
+ * paused turn with `run.output`. Everything is decided before this is saved, so it can be redone.
+ */
+export interface SettlePayload {
+  pressUpdateId: number;
+  chatId: number;
+  fromId: number;
+  messageId: number | null;
+  html: string;
+  run?: { updateId: number; toolCallId: string; toolName: string; output: unknown };
 }
 
 /** One instance per deployment ("main"). Holds all state in its SQLite storage. */
@@ -106,7 +122,7 @@ export class CepotAgent extends Agent<Env> {
       this.d.now(),
     ).rowsWritten;
     if (inserted === 0) return "duplicate";
-    await this.queue("handleTurn", update);
+    await this.queue(update.kind === "button" ? "handleButton" : "handleTurn", update);
     return "queued";
   }
 
@@ -118,7 +134,7 @@ export class CepotAgent extends Agent<Env> {
    * queue retries.
    */
   async handleTurn(update: ParsedUpdate): Promise<void> {
-    // Button presses are routed to the paused turn they belong to by a later task.
+    // Button presses are queued as `handleButton` by receiveUpdate.
     if (update.kind === "ignored" || update.kind === "button") return;
     const { updateId, chatId, fromId } = update;
     const turn: ContinuePayload = { updateId, chatId, fromId, text: update.kind === "text" ? update.text : undefined };
@@ -154,6 +170,160 @@ export class CepotAgent extends Agent<Env> {
       if (this.isReplied(p.updateId)) return;
       await this.orLater(p.updateId, () => this.runTurn(p), (seconds) => this.schedule(seconds, "continueTurn", p));
     });
+  }
+
+  /**
+   * Queued button press (`ap:<id>:y|n` approves or declines, `q:<id>:<index>` answers a question).
+   * The spinner is cleared first. A stale, foreign or tampered press only gets a message. A valid one
+   * resolves its interaction exactly once, does the action (no subrequests, so it is atomic with the
+   * resolve), then saves a durable `settlePress` follow-up before trying it inline: the interaction
+   * can't be pressed again, so the edit and the resume must survive a budget refusal or a crash.
+   */
+  async handleButton(update: ButtonUpdate): Promise<void> {
+    const parsed = parseCallbackData(update.data);
+    const pre = parsed ? this.interactions.get(parsed.id) : null;
+    const onBusy = () => this.schedule(DEFER_SECONDS, "handleButton", update);
+    await this.exclusive(pre?.runUpdateId ?? update.updateId, onBusy, async () => {
+      if (this.isReplied(update.updateId)) return;
+      await this.answerQuietly(update.callbackQueryId);
+      if (!parsed) return;
+      const i = this.interactions.get(parsed.id);
+      // Resolved by a press (this one before a retry, or an earlier tap): a double tap says nothing more.
+      if (i?.resolution?.startsWith("press:")) return;
+      const choice = i && i.resolvedAt === null ? this.validate(i, parsed, update) : null;
+      if (!i || !choice) return this.replyToPress(update, COPY.buttonStale);
+      if (update.fromId !== i.fromId) return this.replyToPress(update, COPY.buttonNotYours);
+
+      if (!this.interactions.resolve(i.id, `press:${update.updateId}:${parsed.arg}`)) return;
+      const done = this.act(i, choice);
+      const settle: SettlePayload = {
+        pressUpdateId: update.updateId,
+        chatId: i.chatId,
+        fromId: i.fromId,
+        messageId: i.messageId ?? update.messageId,
+        html: done.html,
+        run:
+          i.runUpdateId !== null && i.toolCallId !== null
+            ? { updateId: i.runUpdateId, toolCallId: i.toolCallId, toolName: i.kind === "approval" ? "forget" : "ask_user", output: done.output }
+            : undefined,
+      };
+      const job = await this.schedule(DEFER_SECONDS, "settlePress", settle);
+      await this.runSettle(settle);
+      await this.cancelSchedule(job.id);
+      this.markReplied(update.updateId);
+    });
+  }
+
+  /** Scheduled by handleButton, and again whenever a step of it was refused. Safe to run more than once. */
+  async settlePress(p: SettlePayload): Promise<void> {
+    await this.exclusive(p.run?.updateId ?? p.pressUpdateId, () => this.schedule(DEFER_SECONDS, "settlePress", p), () => this.runSettle(p));
+  }
+
+  /**
+   * Edits the message, then resumes the paused turn. A refused edit schedules the whole follow-up
+   * again (the resume comes after it). A refused resume continues through `continueTurn`, which
+   * works from the saved run.
+   */
+  private async runSettle(p: SettlePayload): Promise<void> {
+    if (p.messageId !== null) {
+      let again = false;
+      await this.orLater(
+        p.pressUpdateId,
+        () => this.editQuietly(p.chatId, p.messageId!, p.html),
+        async (seconds) => {
+          again = true;
+          await this.schedule(seconds, "settlePress", p);
+        },
+      );
+      if (again) return;
+    }
+    if (!p.run) return;
+    const ref: TurnRef = { updateId: p.run.updateId, chatId: p.chatId, fromId: p.fromId };
+    if (this.isReplied(ref.updateId)) return;
+    await this.orLater(
+      ref.updateId,
+      async () => {
+        const output = { toolCallId: p.run!.toolCallId, toolName: p.run!.toolName, output: p.run!.output };
+        await this.deliverOutcome(ref, await this.runner().resume(ref.updateId, output));
+      },
+      (seconds) => this.schedule(seconds, "continueTurn", ref),
+    );
+  }
+
+  /** What the press asks for, or null when the interaction doesn't fit it (treated as stale). */
+  private validate(i: Interaction, parsed: CallbackData, update: ButtonUpdate): Choice | null {
+    if (i.chatId !== update.chatId || this.d.now() - i.createdAt > DAY_MS || !this.interactions.verifyHash(i)) return null;
+    const payload = i.payload as { tool?: unknown; input?: { id?: unknown; options?: unknown }; action?: unknown; memoryText?: unknown };
+    if (parsed.kind === "ap" && i.kind === "approval" && (parsed.arg === "y" || parsed.arg === "n")) {
+      const approve = parsed.arg === "y";
+      if (isResetChat(payload)) return { type: "reset", approve };
+      const id = payload.input?.id;
+      if (payload.tool === "forget" && typeof id === "number" && Number.isInteger(id)) return { type: "forget", approve, id };
+      return null;
+    }
+    if (parsed.kind === "q" && i.kind === "question") {
+      const options = payload.input?.options;
+      const question = (payload.input as { question?: unknown } | undefined)?.question;
+      const index = Number(parsed.arg);
+      const option = Array.isArray(options) && /^\d+$/.test(parsed.arg) ? options[index] : undefined;
+      if (typeof option === "string" && typeof question === "string") return { type: "answer", option, question };
+    }
+    return null;
+  }
+
+  /** Performs the action. Only database work, so it can't be split from the resolve. Returns the new message text and the tool result. */
+  private act(i: Interaction, c: Choice): { html: string; output: unknown } {
+    switch (c.type) {
+      case "answer":
+        return { html: COPY.chosen(c.question, c.option), output: c.option };
+      case "reset":
+        if (!c.approve) return { html: COPY.cancelled, output: DECLINED };
+        this.history.clear(i.chatId);
+        return { html: COPY.resetDone, output: { ok: true } };
+      case "forget": {
+        if (!c.approve) return { html: COPY.cancelled, output: DECLINED };
+        // Ruling G again: the memory may have changed since the approval was shown.
+        const memory = this.memory.get(c.id);
+        if (!memory || (memory.scope !== "workspace" && memory.scope !== `user:${i.fromId}`) || !this.memory.forget(c.id)) {
+          return { html: COPY.memoryNotFound(c.id), output: notFound(c.id) };
+        }
+        return { html: COPY.forgotten(memory.text), output: { ok: true } };
+      }
+    }
+  }
+
+  private async replyToPress(update: ButtonUpdate, html: string): Promise<void> {
+    await this.orLater(
+      update.updateId,
+      async () => {
+        await this.sendTracked(update, html);
+        this.markReplied(update.updateId);
+      },
+      (seconds) => this.schedule(seconds, "handleButton", update),
+    );
+  }
+
+  /** Cosmetic (the spinner): a refusal or a too-late query id must not cost the press. */
+  private async answerQuietly(callbackQueryId: string): Promise<void> {
+    try {
+      await this.d.telegram.answerCallbackQuery(callbackQueryId);
+    } catch (err) {
+      if (!(err instanceof TelegramApiError) && !findBudgetExhausted(err)) throw err;
+      console.warn("cepot: answerCallbackQuery skipped:", err instanceof Error ? err.message : err);
+    }
+  }
+
+  /** Telegram answers 400 when the message is unchanged or gone; neither matters. A 429 or a spent budget propagates. */
+  private async editQuietly(chatId: number, messageId: number, html: string): Promise<void> {
+    try {
+      await this.d.telegram.editMessageText(chatId, messageId, html);
+    } catch (err) {
+      if (err instanceof TelegramApiError && err.status === 400 && err.retryAfter === undefined) {
+        console.warn("cepot: editMessageText skipped:", err.description);
+        return;
+      }
+      throw err;
+    }
   }
 
   /** Queued after a reply once the chat has more than SUMMARY_TRIGGER unsummarized messages. Task 16 fills it in. */
@@ -401,6 +571,25 @@ export class CepotAgent extends Agent<Env> {
       this.d.now(),
     );
   }
+}
+
+const DECLINED = { ok: false, reason: "dibatalkan pengguna" };
+
+interface CallbackData {
+  kind: "ap" | "q";
+  id: number;
+  arg: string;
+}
+
+type Choice =
+  | { type: "answer"; option: string; question: string }
+  | { type: "reset"; approve: boolean }
+  | { type: "forget"; approve: boolean; id: number };
+
+/** `ap:<id>:y|n` or `q:<id>:<index>`; anything else is null. */
+function parseCallbackData(data: string): CallbackData | null {
+  const m = /^(ap|q):(\d+):(\w+)$/.exec(data);
+  return m ? { kind: m[1] as "ap" | "q", id: Number(m[2]), arg: m[3]! } : null;
 }
 
 function isResetChat(payload: unknown): boolean {
