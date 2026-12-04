@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/cepot-icon.svg" alt="Cepot" width="140">
+  <img src="assets/cepot-icon.png" alt="Cèpot Agent" width="140">
 </p>
 
-<h1 align="center">Cepot</h1>
+<h1 align="center">Cèpot Agent</h1>
 
 <p align="center"><strong>Your own AI agent on Telegram.<br>No server. No subscription. $0.</strong></p>
 
