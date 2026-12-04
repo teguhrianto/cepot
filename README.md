@@ -7,7 +7,7 @@
 <p align="center"><strong>Your own AI agent on Telegram.<br>No server. No subscription. $0.</strong></p>
 
 <p align="center">
-  <img src="https://github.com/teguhrianto/cepot/actions/workflows/ci.yml/badge.svg" alt="CI">
+  <img src="https://github.com/teguhrianto/cepot-agent/actions/workflows/ci.yml/badge.svg" alt="CI">
   <img src="https://img.shields.io/badge/licence-MIT-green" alt="Licence: MIT">
   <img src="https://img.shields.io/badge/runs%20on-Cloudflare%20free%20plan-orange" alt="Runs on Cloudflare's free plan">
 </p>
