@@ -67,4 +67,22 @@ describe("buildSetupPlan", () => {
     expect(message).toMatch(/bot token/i);
     expect(message).not.toContain(almostToken);
   });
+
+  it("includes the OpenRouter key only when given", () => {
+    const base = { botToken: TOKEN, ownerId: "111", helperIds: "" };
+    expect(buildSetupPlan({ ...base, openRouterKey: " sk-or-v1-abc " }, randomToken).secrets.OPENROUTER_API_KEY).toBe("sk-or-v1-abc");
+    expect(buildSetupPlan(base, randomToken).secrets).not.toHaveProperty("OPENROUTER_API_KEY");
+    expect(buildSetupPlan({ ...base, openRouterKey: "  " }, randomToken).secrets).not.toHaveProperty("OPENROUTER_API_KEY");
+  });
+
+  it("rejects an OpenRouter key without the sk-or- prefix, without echoing it", () => {
+    let message = "";
+    try {
+      buildSetupPlan({ botToken: TOKEN, ownerId: "111", helperIds: "", openRouterKey: "abc-secret" }, randomToken);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/OpenRouter/);
+    expect(message).not.toContain("abc-secret");
+  });
 });

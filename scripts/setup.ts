@@ -61,6 +61,7 @@ Before you start:
     botToken: await rl.question("Bot token from @BotFather: "),
     ownerId: await rl.question("Owner's Telegram user ID: "),
     helperIds: await rl.question("Helper user IDs, comma-separated (Enter for none): "),
+    openRouterKey: await rl.question("OpenRouter key (Enter to skip; Workers AI works without it): "),
   };
   rl.close();
 

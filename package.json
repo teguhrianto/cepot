@@ -16,8 +16,15 @@
     "setup": "tsx scripts/setup.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.113",
+    "@ai-sdk/google": "4.0.130",
+    "@ai-sdk/openai": "4.0.127",
+    "@ai-sdk/openai-compatible": "3.0.98",
     "@modelcontextprotocol/client": "2.4.0",
+    "@openrouter/ai-sdk-provider": "3.1.0",
     "agents": "0.34.1",
+    "ai": "7.0.187",
+    "workers-ai-provider": "4.0.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -59,4 +59,42 @@ describe("parseConfig", () => {
   it("defaults the Telegram API base", () => {
     expect(parseConfig(valid).telegramApiBase).toBe("https://api.telegram.org");
   });
+
+  it("has no provider keys, no paid models and a cap of 50 by default", () => {
+    const config = parseConfig(valid);
+    expect(config.providerKeys).toEqual({});
+    expect(config.allowPaidModels).toBe(false);
+    expect(config.openRouterDailyCap).toBe(50);
+  });
+
+  it("reads provider keys and treats empty strings as absent", () => {
+    const config = parseConfig({
+      ...valid,
+      OPENROUTER_API_KEY: "sk-or-x",
+      ANTHROPIC_API_KEY: "sk-ant-x",
+      OPENAI_API_KEY: "",
+      GEMINI_API_KEY: "g-x",
+    });
+    expect(config.providerKeys).toEqual({ openrouter: "sk-or-x", anthropic: "sk-ant-x", google: "g-x" });
+  });
+
+  it("reads an OpenAI-compatible endpoint, not free unless said so", () => {
+    const base = { ...valid, OPENAI_COMPATIBLE_BASE_URL: "https://llm.example/v1" };
+    expect(parseConfig(base).providerKeys.openaiCompatible).toEqual({ baseURL: "https://llm.example/v1", free: false });
+    expect(
+      parseConfig({ ...base, OPENAI_COMPATIBLE_API_KEY: "k", OPENAI_COMPATIBLE_FREE: "true" }).providerKeys.openaiCompatible,
+    ).toEqual({ baseURL: "https://llm.example/v1", apiKey: "k", free: true });
+  });
+
+  it("allows paid models only when ALLOW_PAID_MODELS is exactly true", () => {
+    expect(parseConfig({ ...valid, ALLOW_PAID_MODELS: "true" }).allowPaidModels).toBe(true);
+    expect(parseConfig({ ...valid, ALLOW_PAID_MODELS: "yes" }).allowPaidModels).toBe(false);
+  });
+
+  it("reads the OpenRouter daily cap and rejects a malformed one", () => {
+    expect(parseConfig({ ...valid, OPENROUTER_DAILY_CAP: "1000" }).openRouterDailyCap).toBe(1000);
+    const err = errorOf(() => parseConfig({ ...valid, OPENROUTER_DAILY_CAP: "abc" }));
+    expect(err).toBeInstanceOf(ConfigError);
+    expect(err.variable).toBe("OPENROUTER_DAILY_CAP");
+  });
 });

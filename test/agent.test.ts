@@ -1,78 +1,35 @@
 import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
+import type { CepotAgent, ContinuePayload } from "../src/agent/cepot-agent";
 import { COPY } from "../src/agent/copy";
-import type { AgentDeps } from "../src/agent/deps";
-import type { CepotAgent } from "../src/agent/cepot-agent";
 import { MIGRATIONS, runMigrations } from "../src/db/migrations";
 import { TelegramApiError } from "../src/telegram/client";
 import type { ParsedUpdate } from "../src/telegram/types";
+import { count, fakeTelegram, NOW, OWNER, received, textUpdate, useFakes, type Sent } from "./helpers/agent";
 
-const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
 
 let n = 0;
 const stub = () => env.CEPOT.getByName(`agent-test-${n++}`);
 
-function textUpdate(updateId: number, text = "a<b"): ParsedUpdate {
-  return { kind: "text", updateId, chatId: 111, chatType: "private", fromId: 111, messageId: 1, text };
-}
-
-interface FakeOptions {
-  /** 1-based sendMessage call numbers that throw `error` instead of sending. */
-  fail?: number[];
-  error?: () => Error;
-  reply?: (text: string) => string;
-  /** sendChatAction always throws. */
-  typingFails?: boolean;
-}
-
-/** Fake deps: records successful sends and counts reply generations. */
-function fakeDeps({ fail = [], error, reply, typingFails = false }: FakeOptions = {}) {
-  const sent: Array<[number, string]> = [];
-  let calls = 0;
-  const counters = { replies: 0 };
-  const deps: AgentDeps = {
-    telegram: {
-      async sendMessage(chatId, html) {
-        calls++;
-        if (fail.includes(calls)) throw error?.() ?? new TelegramApiError("sendMessage", 500, "Internal Server Error");
-        sent.push([chatId, html]);
-      },
-      async sendChatAction() {
-        if (typingFails) throw new TelegramApiError("sendChatAction", 500, "Internal Server Error");
-      },
-      async setWebhook() {},
-    },
-    reply: async (update) => {
-      counters.replies++;
-      return reply ? reply(update.text) : COPY.echo(update.text);
-    },
-    now: () => NOW,
-  };
-  return { deps, sent, counters };
-}
-
-const LONG_REPLY = () => "A".repeat(3000) + "\n" + "B".repeat(3000);
-
-function count(state: DurableObjectState, query: string, ...args: SqlStorageValue[]): number {
-  return Number(state.storage.sql.exec<{ n: number }>(query, ...args).one().n);
-}
+/** Two paragraphs of 3000 characters: two Telegram messages. */
+const LONG_REPLY = "A".repeat(3000) + "\n" + "B".repeat(3000);
 
 describe("migrations", () => {
   it("are idempotent and create processed_updates", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage)).toBe(1);
-      expect(runMigrations(state.storage)).toBe(1);
+      expect(runMigrations(state.storage)).toBe(3);
+      expect(runMigrations(state.storage)).toBe(3);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates")).toBe(0);
     });
   });
 
   it("roll back a migration that fails halfway, leaving the version unchanged", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      const broken = [MIGRATIONS[0]!, "CREATE TABLE half_done (x); CREATE TABLE processed_updates (y);"];
+      const broken = [...MIGRATIONS, "CREATE TABLE half_done (x); CREATE TABLE processed_updates (y);"];
       expect(() => runMigrations(state.storage, broken)).toThrow();
-      expect(count(state, "SELECT version AS n FROM schema_version")).toBe(1);
+      expect(count(state, "SELECT version AS n FROM schema_version")).toBe(MIGRATIONS.length);
       expect(count(state, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'half_done'")).toBe(0);
     });
   });
@@ -80,52 +37,51 @@ describe("migrations", () => {
 
 describe("CepotAgent", () => {
   it("queues a new update and reports a repeated one as duplicate", async () => {
-    await runInDurableObject(stub(), async (agent: CepotAgent) => {
-      agent.deps = fakeDeps().deps;
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      useFakes(agent, state, { model: [{ text: "Halo!" }] });
       expect(await agent.receiveUpdate(textUpdate(1))).toBe("queued");
       expect(await agent.receiveUpdate(textUpdate(1))).toBe("duplicate");
     });
   });
 
-  it("replies with the escaped echo and stores both messages", async () => {
+  it("replies with the model's answer and stores both messages", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
-      const { deps, sent } = fakeDeps();
-      agent.deps = deps;
-      await agent.receiveUpdate(textUpdate(2));
-      await agent.handleTurn(textUpdate(2));
-      expect(sent).toEqual([[111, "Cepot aktif ✅\nKamu menulis: a&lt;b"]]);
+      const { sent } = useFakes(agent, state, { model: [{ text: "Halo juga!" }] });
+      received(state, 2);
+      await agent.handleTurn(textUpdate(2, "a<b"));
+      expect(sent).toEqual([{ chatId: OWNER, html: "Halo juga!" }]);
       expect(count(state, "SELECT COUNT(*) AS n FROM messages WHERE update_id = 2")).toBe(2);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates WHERE update_id = 2 AND replied_at = ?", NOW)).toBe(1);
     });
   });
 
   it("does not reply twice to the same update", async () => {
-    await runInDurableObject(stub(), async (agent: CepotAgent) => {
-      const { deps, sent } = fakeDeps();
-      agent.deps = deps;
-      await agent.receiveUpdate(textUpdate(3));
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const { sent, calls } = useFakes(agent, state, { model: [{ text: "Sekali saja." }] });
+      received(state, 3);
       await agent.handleTurn(textUpdate(3));
       await agent.handleTurn(textUpdate(3));
       expect(sent).toHaveLength(1);
+      expect(calls()).toBe(1);
     });
   });
 
-  it("answers unsupported messages politely without storing them", async () => {
+  it("answers unsupported messages politely without storing them or calling a model", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
-      const { deps, sent } = fakeDeps();
-      agent.deps = deps;
-      const photo: ParsedUpdate = { kind: "unsupported", updateId: 4, chatId: 111, chatType: "private", fromId: 111, messageId: 1 };
-      await agent.receiveUpdate(photo);
+      const { sent, calls } = useFakes(agent, state);
+      const photo: ParsedUpdate = { kind: "unsupported", updateId: 4, chatId: OWNER, chatType: "private", fromId: OWNER, messageId: 1 };
+      received(state, 4);
       await agent.handleTurn(photo);
-      expect(sent).toEqual([[111, COPY.unsupported]]);
+      expect(sent).toEqual([{ chatId: OWNER, html: COPY.unsupported }]);
       expect(count(state, "SELECT COUNT(*) AS n FROM messages")).toBe(0);
+      expect(calls()).toBe(0);
     });
   });
 
   it("rethrows Telegram errors so the queue retries, without marking the update replied", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
-      agent.deps = fakeDeps({ fail: [1] }).deps;
-      await agent.receiveUpdate(textUpdate(5));
+      useFakes(agent, state, { model: [{ text: "Halo!" }], telegram: fakeTelegram({ fail: [1] }) });
+      received(state, 5);
       await expect(agent.handleTurn(textUpdate(5))).rejects.toBeInstanceOf(TelegramApiError);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates WHERE update_id = 5 AND replied_at IS NULL")).toBe(1);
     });
@@ -133,9 +89,8 @@ describe("CepotAgent", () => {
 
   it("does not store the user message twice when a failed turn is retried", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
-      const { deps, sent } = fakeDeps({ fail: [1] });
-      agent.deps = deps;
-      await agent.receiveUpdate(textUpdate(6));
+      const { sent } = useFakes(agent, state, { model: [{ text: "Halo!" }], telegram: fakeTelegram({ fail: [1] }) });
+      received(state, 6);
       await agent.handleTurn(textUpdate(6)).catch(() => {});
       await agent.handleTurn(textUpdate(6));
       expect(sent).toHaveLength(1);
@@ -144,51 +99,51 @@ describe("CepotAgent", () => {
   });
 
   it("resumes a multi-part reply after a failed part without re-sending earlier parts", async () => {
-    await runInDurableObject(stub(), async (agent: CepotAgent) => {
-      const { deps, sent } = fakeDeps({ fail: [2], reply: LONG_REPLY });
-      agent.deps = deps;
-      await agent.receiveUpdate(textUpdate(20));
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const { sent } = useFakes(agent, state, { model: [{ text: LONG_REPLY }], telegram: fakeTelegram({ fail: [2] }) });
+      received(state, 20);
       await expect(agent.handleTurn(textUpdate(20))).rejects.toBeInstanceOf(TelegramApiError);
       await agent.handleTurn(textUpdate(20));
-      expect(sent.map(([, text]) => text[0])).toEqual(["A", "B"]);
+      expect(sent.map(({ html }) => html[0])).toEqual(["A", "B"]);
     });
   });
 
-  it("generates the reply once even when sending is retried", async () => {
-    await runInDurableObject(stub(), async (agent: CepotAgent) => {
-      const { deps, counters } = fakeDeps({ fail: [1] });
-      agent.deps = deps;
-      await agent.receiveUpdate(textUpdate(21));
+  it("calls the model once even when sending is retried", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const { calls } = useFakes(agent, state, { model: [{ text: "Halo!" }], telegram: fakeTelegram({ fail: [1] }) });
+      received(state, 21);
       await agent.handleTurn(textUpdate(21)).catch(() => {});
       await agent.handleTurn(textUpdate(21));
-      expect(counters.replies).toBe(1);
+      expect(calls()).toBe(1);
     });
   });
 
-  it("on a 429 waits retry_after via a schedule instead of failing the turn", async () => {
+  it("on a 429 waits retry_after via a scheduled continueTurn instead of failing the turn", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
-      const { deps, sent } = fakeDeps({
-        fail: [1],
-        error: () => new TelegramApiError("sendMessage", 429, "Too Many Requests", 3),
-      });
-      agent.deps = deps;
-      await agent.receiveUpdate(textUpdate(22));
+      const tg = fakeTelegram({ fail: [1], error: () => new TelegramApiError("sendMessage", 429, "Too Many Requests", 3) });
+      const { sent, calls } = useFakes(agent, state, { model: [{ text: "Halo!" }], telegram: tg });
+      received(state, 22);
       await agent.handleTurn(textUpdate(22)); // resolves: rescheduled, not thrown
       expect(sent).toHaveLength(0);
-      expect(agent.getSchedules().some((s) => s.callback === "handleTurn")).toBe(true);
+      const retry = agent.getSchedules<ContinuePayload>().find((s) => s.callback === "continueTurn");
+      expect(retry?.payload).toEqual({ updateId: 22, chatId: OWNER, fromId: OWNER, text: "halo" });
+      expect(retry?.time).toBeGreaterThanOrEqual(Math.floor(Date.now() / 1000) + 3);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates WHERE update_id = 22 AND replied_at IS NULL")).toBe(1);
-      await agent.handleTurn(textUpdate(22)); // the scheduled retry
+      await agent.continueTurn(retry!.payload); // the scheduled retry
       expect(sent).toHaveLength(1);
+      expect(calls()).toBe(1);
     });
   });
 
-  it("stores history as the plain text people saw, keeping the reply's HTML for re-sending", async () => {
+  it("stores the user's text and the reply's Markdown, and re-sends the stored HTML on a retry", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
-      const { deps, sent } = fakeDeps({ fail: [1] });
-      agent.deps = deps;
-      await agent.receiveUpdate(textUpdate(24));
-      await agent.handleTurn(textUpdate(24)).catch(() => {});
-      await agent.handleTurn(textUpdate(24));
+      const { sent } = useFakes(agent, state, {
+        model: [{ text: "Paket **Plus** 12 hari" }],
+        telegram: fakeTelegram({ fail: [1] }),
+      });
+      received(state, 24);
+      await agent.handleTurn(textUpdate(24, "a<b")).catch(() => {});
+      await agent.handleTurn(textUpdate(24, "a<b"));
       const rows = state.storage.sql
         .exec<{ role: string; text: string; html: string | null }>(
           "SELECT role, text, html FROM messages WHERE update_id = 24 ORDER BY role DESC",
@@ -196,17 +151,16 @@ describe("CepotAgent", () => {
         .toArray();
       expect(rows).toEqual([
         { role: "user", text: "a<b", html: null },
-        { role: "assistant", text: "Cepot aktif ✅\nKamu menulis: a<b", html: "Cepot aktif ✅\nKamu menulis: a&lt;b" },
+        { role: "assistant", text: "Paket **Plus** 12 hari", html: "Paket <b>Plus</b> 12 hari" },
       ]);
-      expect(sent).toEqual([[111, "Cepot aktif ✅\nKamu menulis: a&lt;b"]]);
+      expect(sent).toEqual<Sent[]>([{ chatId: OWNER, html: "Paket <b>Plus</b> 12 hari" }]);
     });
   });
 
   it("still replies when the typing indicator fails", async () => {
-    await runInDurableObject(stub(), async (agent: CepotAgent) => {
-      const { deps, sent } = fakeDeps({ typingFails: true });
-      agent.deps = deps;
-      await agent.receiveUpdate(textUpdate(23));
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const { sent } = useFakes(agent, state, { model: [{ text: "Halo!" }], telegram: fakeTelegram({ typingFails: true }) });
+      received(state, 23);
       await agent.handleTurn(textUpdate(23));
       expect(sent).toHaveLength(1);
     });
@@ -214,22 +168,49 @@ describe("CepotAgent", () => {
 
   it("a queued update is actually delivered to handleTurn by the SDK queue", async () => {
     const agentStub = stub();
-    const { deps, sent } = fakeDeps();
-    await runInDurableObject(agentStub, async (agent: CepotAgent) => {
-      agent.deps = deps;
+    let sent: Sent[] = [];
+    await runInDurableObject(agentStub, async (agent: CepotAgent, state) => {
+      sent = useFakes(agent, state, { model: [{ text: "Lewat antrean." }] }).sent;
       expect(await agent.receiveUpdate(textUpdate(25, "lewat antrean"))).toBe("queued");
     });
     for (let i = 0; i < 5 && sent.length === 0; i++) await runDurableObjectAlarm(agentStub);
-    expect(sent).toEqual([[111, "Cepot aktif ✅\nKamu menulis: lewat antrean"]]);
+    expect(sent).toEqual([{ chatId: OWNER, html: "Lewat antrean." }]);
   });
 
   it("cleanup removes processed updates older than 7 days", async () => {
     await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
-      agent.deps = fakeDeps().deps;
+      useFakes(agent, state);
       state.storage.sql.exec("INSERT INTO processed_updates (update_id, received_at) VALUES (?, ?), (?, ?)", 7, NOW - 8 * DAY, 8, NOW - DAY);
       await agent.cleanup();
       const ids = state.storage.sql.exec<{ update_id: number }>("SELECT update_id FROM processed_updates").toArray();
       expect(ids.map((r) => r.update_id)).toEqual([8]);
+    });
+  });
+
+  it("cleanup prunes old done/failed runs and old resolved interactions, never live ones", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      useFakes(agent, state);
+      const sql = state.storage.sql;
+      const run = (id: number, status: string, at: number) =>
+        sql.exec("INSERT INTO turn_runs (update_id, chat_id, from_id, messages_json, status, updated_at) VALUES (?, 1, 1, '[]', ?, ?)", id, status, at);
+      run(1, "done", NOW - 8 * DAY);
+      run(2, "failed", NOW - 8 * DAY);
+      run(3, "done", NOW - DAY);
+      run(4, "running", NOW - 30 * DAY);
+      run(5, "waiting", NOW - 30 * DAY);
+      run(6, "deferred", NOW - 30 * DAY);
+      const inter = (resolvedAt: number | null) =>
+        sql.exec(
+          "INSERT INTO pending_interactions (kind, chat_id, from_id, payload_json, payload_hash, created_at, resolved_at) VALUES ('question', 1, 1, '{}', 'h', ?, ?)",
+          NOW - 30 * DAY,
+          resolvedAt,
+        );
+      inter(NOW - 8 * DAY);
+      inter(NOW - DAY);
+      inter(null);
+      await agent.cleanup();
+      expect(sql.exec<{ update_id: number }>("SELECT update_id FROM turn_runs ORDER BY update_id").toArray().map((r) => r.update_id)).toEqual([3, 4, 5, 6]);
+      expect(sql.exec<{ id: number }>("SELECT id FROM pending_interactions ORDER BY id").toArray().map((r) => r.id)).toEqual([2, 3]);
     });
   });
 });

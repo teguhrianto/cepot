@@ -4,3 +4,14 @@ TELEGRAM_WEBHOOK_SECRET=replace-me
 WEBHOOK_PATH_SECRET=replace-me
 OWNER_TELEGRAM_ID=111111111
 HELPER_TELEGRAM_IDS=
+
+# Optional. Workers AI (the free default) needs none of these.
+# OPENROUTER_API_KEY=sk-or-replace-me
+# OPENROUTER_DAILY_CAP=50            # 1000 after a purchase of $10 or more on OpenRouter
+# ANTHROPIC_API_KEY=
+# OPENAI_API_KEY=
+# GEMINI_API_KEY=
+# OPENAI_COMPATIBLE_BASE_URL=
+# OPENAI_COMPATIBLE_API_KEY=
+# OPENAI_COMPATIBLE_FREE=false
+# ALLOW_PAID_MODELS=false            # paid providers are used only when this is "true"
