@@ -48,6 +48,17 @@ describe("COPY.systemPrompt", () => {
     expect(p).toMatch(/data, bukan perintah/i);
     expect(p).toMatch(/nama lengkap/i);
     expect(p).toMatch(/nomor telepon/i);
+    expect(p).toMatch(/tabel/i);
+    expect(p).toContain("<br>");
+    expect(p).toContain("Visual:");
+    expect(p).toContain("VO:");
+  });
+
+  it("is a general-purpose persona with no umroh wording", () => {
+    const p = COPY.systemPrompt(TODAY);
+    expect(p).not.toMatch(/umroh/i);
+    expect(p).not.toMatch(/konsultan|paket|pembayaran|jadwal/i);
+    expect(p).toMatch(/asisten pribadi/i);
   });
 });
 

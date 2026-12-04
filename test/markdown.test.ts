@@ -79,4 +79,94 @@ describe("toTelegramHtml", () => {
     expect((html.match(/<b>/g) ?? []).length).toBe((html.match(/<\/b>/g) ?? []).length);
     expect((html.match(/<i>/g) ?? []).length).toBe((html.match(/<\/i>/g) ?? []).length);
   });
+
+  describe("br tags", () => {
+    it("turns <br>, <br/> and <br /> (any case) into newlines", () => {
+      expect(toTelegramHtml("a<br>b<BR/>c<Br />d")).toBe("a\nb\nc\nd");
+    });
+
+    it("still escapes every other tag", () => {
+      expect(toTelegramHtml("<script>x</script><br><a href=\"javascript:alert(1)\">k</a>")).toBe(
+        '&lt;script&gt;x&lt;/script&gt;\n&lt;a href="javascript:alert(1)"&gt;k&lt;/a&gt;',
+      );
+      expect(toTelegramHtml("<br class=x>")).toBe("&lt;br class=x&gt;");
+    });
+  });
+
+  describe("tables", () => {
+    const TABLE = [
+      "| Waktu | Visual / Aksi | Voice Over (VO) | SFX / Musik |",
+      "|-------|---------------|-----------------|-------------|",
+      "| 0.0 – 0.3 | Close-up mata tertutup. Cut cepat. | *(Tidak ada VO)* | Musik: *Nasyeed pelan* |",
+      '| 1.0 – 3.5 | Montase "Ekspektasi":<br>1. Berjalan tenang.<br>2. Mengangkat tangan doa. | *"Di kepala kita: tawaf pertama."* | Musik: *Nasyeed penuh* |',
+    ].join("\n");
+
+    it("renders a GFM table as readable blocks", () => {
+      const html = toTelegramHtml(TABLE);
+      expect(html).not.toContain("|");
+      expect(html).not.toMatch(/&lt;br|<br/i);
+      expect(html).toBe(
+        [
+          "<b>0.0 – 0.3</b>",
+          "Visual / Aksi: Close-up mata tertutup. Cut cepat.",
+          "Voice Over (VO): <i>(Tidak ada VO)</i>",
+          "SFX / Musik: Musik: <i>Nasyeed pelan</i>",
+          "",
+          "<b>1.0 – 3.5</b>",
+          'Visual / Aksi: Montase "Ekspektasi":',
+          "1. Berjalan tenang.",
+          "2. Mengangkat tangan doa.",
+          'Voice Over (VO): <i>"Di kepala kita: tawaf pertama."</i>',
+          "SFX / Musik: Musik: <i>Nasyeed penuh</i>",
+        ].join("\n"),
+      );
+    });
+
+    it("skips empty cells and supports alignment and edge-less pipes", () => {
+      expect(toTelegramHtml("A | B | C\n:--|:-:|--:\nx | | z")).toBe("<b>x</b>\nC: z");
+    });
+
+    it("keeps text around the table", () => {
+      expect(toTelegramHtml("sebelum\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nsesudah")).toBe(
+        "sebelum\n\n<b>1</b>\nB: 2\n\nsesudah",
+      );
+    });
+
+    it("escapes HTML inside cells", () => {
+      const html = toTelegramHtml("| A | B |\n|---|---|\n| <script> | <br><a href=\"javascript:x\">k</a> |");
+      expect(html).not.toContain("<script>");
+      expect(html).not.toContain("<a ");
+    });
+
+    it("leaves a table inside a code fence untouched", () => {
+      expect(toTelegramHtml("```\n| A | B |\n|---|---|\n| 1 | 2 |\n```")).toBe(
+        "<pre>| A | B |\n|---|---|\n| 1 | 2 |</pre>",
+      );
+    });
+
+    it("keeps a lone line with pipes as text", () => {
+      expect(toTelegramHtml("pilih a | b | c")).toBe("pilih a | b | c");
+      expect(toTelegramHtml("a | b\nbukan pemisah")).toBe("a | b\nbukan pemisah");
+    });
+
+    it("does not treat a mismatched separator as a table", () => {
+      expect(toTelegramHtml("| A | B |\n|---|\n| 1 | 2 |")).toBe("| A | B |\n|---|\n| 1 | 2 |");
+    });
+  });
+
+  it("keeps tags balanced on random input", () => {
+    const parts = ["**", "*", "_", "__", "`", "|", "---", ":--", "\n", "<br>", "<b>", "</i>", "[a](https://x.y)", " ", "x", "# ", "- ", "```"];
+    let seed = 12345;
+    const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let n = 0; n < 2000; n++) {
+      let input = "";
+      for (let i = 0, len = 1 + Math.floor(rand() * 30); i < len; i++) input += parts[Math.floor(rand() * parts.length)];
+      const html = toTelegramHtml(input);
+      for (const tag of ["b", "i", "code", "pre", "a"]) {
+        const open = (html.match(new RegExp(`<${tag}[ >]`, "g")) ?? []).length;
+        const close = (html.match(new RegExp(`</${tag}>`, "g")) ?? []).length;
+        expect(open, `${tag} in ${JSON.stringify(input)} => ${JSON.stringify(html)}`).toBe(close);
+      }
+    }
+  });
 });
