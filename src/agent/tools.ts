@@ -1,7 +1,9 @@
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
+import type { BrandPatch, BrandStore } from "../brand/store";
 import type { HistoryStore } from "../history/store";
 import type { MemoryScope, MemoryStore } from "../memory/store";
+import type { Pack } from "../packs/types";
 
 /** Tools without `execute`: the turn runner pauses on them to show buttons to the user. */
 export const PAUSING_TOOLS = new Set(["ask_user", "forget"]);
@@ -13,6 +15,10 @@ export interface ToolContext {
   history: HistoryStore;
   /** The update being answered; its own stored message is left out of search_history. */
   updateId?: number;
+  /** The active pack: its skills back `use_skill`. */
+  pack: Pack;
+  /** The single-row brand profile the brand tools read and write. */
+  brand: BrandStore;
 }
 
 // Llama 3.3 sends scalars as strings. z.coerce.boolean() would turn "false" into true, so map the strings by hand.
@@ -111,6 +117,57 @@ export function buildTools(ctx: ToolContext): ToolSet {
         question: z.string().min(1).max(300).describe("Pertanyaan singkat untuk pengguna"),
         options: z.array(z.string().min(1).max(40)).min(2).max(4).describe("Pilihan jawaban, masing-masing maks 40 karakter"),
       }),
+    }),
+
+    use_skill: tool({
+      description:
+        "Muat instruksi lengkap sebuah skill sebelum menulis konten dengan format yang disediakannya (misalnya " +
+        "carousel atau naskah video). Nama skill tidak peka huruf besar/kecil dan spasi diabaikan. Kalau nama " +
+        "tidak dikenal, hasilnya memuat daftar skill yang tersedia.",
+      inputSchema: z.object({
+        name: z.string().min(1).max(100).describe("Nama skill, misalnya content-ideas"),
+      }),
+      execute: async ({ name }) => {
+        const key = name.trim().toLowerCase();
+        const skill = ctx.pack.skills.find((s) => s.name.trim().toLowerCase() === key);
+        if (!skill) {
+          const skills = ctx.pack.skills.map((s) => s.name);
+          return { ok: false as const, error: `Skill "${name}" tidak ditemukan. Skill tersedia: ${skills.join(", ")}`, skills };
+        }
+        return { name: skill.name, instructions: skill.body };
+      },
+    }),
+
+    get_brand_profile: tool({
+      description:
+        "Baca profil brand yang tersimpan (cerita, gaya bicara, audiens, penawaran, pilar konten, kata yang " +
+        "dipakai dan dihindari). Pakai sebelum menulis konten agar sesuai brand. Tidak butuh masukan.",
+      inputSchema: z.object({}),
+      execute: async () => ({ profile: ctx.brand.get() }),
+    }),
+
+    update_brand_profile: tool({
+      description:
+        "Simpan perubahan profil brand. Isi hanya field yang berubah; field yang kosong dibiarkan apa adanya. " +
+        "Setelah berhasil, tunjukkan perubahan yang tersimpan ke pengguna. Hanya nama panggilan, jangan data identitas.",
+      inputSchema: z.object({
+        story: z.string().max(2000).optional().describe("Cerita atau latar belakang brand"),
+        voice: z.string().max(2000).optional().describe("Gaya bicara yang diinginkan"),
+        audience: z.string().max(2000).optional().describe("Audiens yang dituju"),
+        offers: z.string().max(2000).optional().describe("Penawaran utama"),
+        pillars: z.string().max(2000).optional().describe("Pilar konten"),
+        wordsUse: z.string().max(2000).optional().describe("Kata yang dipakai"),
+        wordsAvoid: z.string().max(2000).optional().describe("Kata yang dihindari"),
+      }),
+      execute: async (patch) => {
+        const changed: BrandPatch = {};
+        for (const key of ["story", "voice", "audience", "offers", "pillars", "wordsUse", "wordsAvoid"] as const) {
+          const value = patch[key];
+          if (typeof value === "string" && value.trim() !== "") changed[key] = value;
+        }
+        const profile = ctx.brand.update(changed);
+        return { ok: true as const, changed, profile };
+      },
     }),
   };
 }

@@ -7,11 +7,13 @@ import type {
   UserModelMessage,
 } from "ai";
 import { z } from "zod";
+import type { BrandStore } from "../brand/store";
 import type { HistoryStore } from "../history/store";
 import type { Language } from "../language";
 import type { MemoryStore } from "../memory/store";
 import { AllModelsFailedError, findBudgetExhausted } from "../models/errors";
 import type { GenerateResult, ModelRouter } from "../models/router";
+import type { Pack } from "../packs/types";
 import type { SubrequestBudget } from "../runtime/budget";
 import type { InlineButton, TelegramClient } from "../telegram/client";
 import { buildContext } from "./context";
@@ -40,6 +42,10 @@ export interface TurnRunnerDeps {
   memory: MemoryStore;
   history: HistoryStore;
   interactions: InteractionStore;
+  /** The active pack: its persona and skills shape the prompt and back `use_skill`. */
+  pack: Pack;
+  /** The brand profile read before every turn and written by the brand tools. */
+  brand: BrandStore;
   now: () => number;
   /** Today's date as YYYY-MM-DD, for the system prompt. */
   today: () => string;
@@ -182,8 +188,8 @@ export class TurnRunner {
   }
 
   private async loop(run: Run): Promise<RunOutcome> {
-    const { router, budget, memory, history } = this.deps;
-    const tools = buildTools({ chatId: run.chatId, fromId: run.fromId, memory, history, updateId: run.updateId });
+    const { router, budget, memory, history, pack, brand } = this.deps;
+    const tools = buildTools({ chatId: run.chatId, fromId: run.fromId, memory, history, updateId: run.updateId, pack, brand });
 
     for (;;) {
       const pause = this.settleOpenCalls(run);

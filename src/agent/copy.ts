@@ -17,6 +17,8 @@ export const COPY = {
       "- Jangan pernah meminta nama lengkap, nomor KTP/paspor, atau nomor telepon. Orang dicatat hanya dengan nama panggilan.",
       "- Telegram tidak bisa menampilkan tabel maupun HTML. Jangan pernah memakai tabel atau tag HTML seperti <br>. Gunakan paragraf pendek, judul **tebal**, dan daftar berpoin.",
       '- Untuk naskah (misalnya naskah video), tulis satu blok per adegan: judul adegan **tebal**, lalu baris "Visual: …", "VO: …", dan "Musik/SFX: …".',
+      "- Setiap kali update_brand_profile berhasil menyimpan perubahan, tunjukkan perubahan itu ke pengguna.",
+      "- Sebelum menulis konten dengan format yang disediakan sebuah skill (misalnya carousel atau naskah video), muat dulu skill itu dengan use_skill dan ikuti instruksinya.",
     ].join("\n"),
 
   // Turn runner (markdown replies; the agent renders them to HTML)
@@ -102,6 +104,8 @@ export const COPY_EN: Copy = {
       "- Never ask for full names, ID/passport numbers, or phone numbers. People are recorded by nickname only.",
       "- Telegram cannot display tables or HTML. Never use tables or HTML tags such as <br>. Use short paragraphs, **bold** headings, and bullet lists.",
       '- For scripts (such as video scripts), write one block per scene: a **bold** scene title, then lines "Visual: …", "VO: …", and "Music/SFX: …".',
+      "- Whenever update_brand_profile saves a change, show the user what changed.",
+      "- Before writing content in a format a skill provides (such as a carousel or video script), load that skill with use_skill first and follow its instructions.",
     ].join("\n"),
 
   // Turn runner (markdown replies; the agent renders them to HTML)

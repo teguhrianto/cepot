@@ -1,10 +1,12 @@
 import { Agent } from "agents";
+import { BrandStore } from "../brand/store";
 import { parseConfig, type CepotConfig } from "../config";
 import { runMigrations } from "../db/migrations";
 import { HistoryStore } from "../history/store";
 import { MemoryStore } from "../memory/store";
 import { AllModelsFailedError, findBudgetExhausted } from "../models/errors";
 import { UsageStore } from "../models/usage";
+import { loadPack } from "../packs/registry";
 import { SubrequestBudget } from "../runtime/budget";
 import { TelegramApiError, type InlineButton } from "../telegram/client";
 import { splitMessage } from "../telegram/format";
@@ -74,6 +76,7 @@ export class CepotAgent extends Agent<Env> {
   private readonly history: HistoryStore;
   private readonly interactions: InteractionStore;
   private readonly usage: UsageStore;
+  private readonly brand: BrandStore;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -84,6 +87,7 @@ export class CepotAgent extends Agent<Env> {
     this.history = new HistoryStore(sql);
     this.interactions = new InteractionStore(sql, now);
     this.usage = new UsageStore(sql, now);
+    this.brand = new BrandStore(sql, now);
   }
 
   private get d(): AgentDeps {
@@ -547,6 +551,8 @@ export class CepotAgent extends Agent<Env> {
       memory: this.memory,
       history: this.history,
       interactions: this.interactions,
+      pack: loadPack(this.cfg.pack),
+      brand: this.brand,
       now: () => this.d.now(),
       // The person's calendar day, in WIB.
       today: () => new Date(this.d.now() + WIB_OFFSET_MS).toISOString().slice(0, 10),

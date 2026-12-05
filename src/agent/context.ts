@@ -1,8 +1,10 @@
 import type { ModelMessage } from "ai";
+import type { BrandStore } from "../brand/store";
 import type { HistoryStore } from "../history/store";
 import type { Language } from "../language";
 import type { Memory, MemoryScope, MemoryStore } from "../memory/store";
-import { getCopy } from "./copy";
+import type { Pack } from "../packs/types";
+import { buildSystemPrompt } from "../packs/prompt";
 
 /** How many stored messages (after the summary) go into a turn's prompt. */
 export const RECENT_MESSAGES = 10;
@@ -54,7 +56,13 @@ export function buildContext(
     language: Language;
     excludeUpdateId?: number;
   },
-  stores: { memory: MemoryStore; history: HistoryStore },
+  stores: {
+    memory: MemoryStore;
+    history: HistoryStore;
+    brand: BrandStore;
+    pack: Pack;
+    language: Language;
+  },
 ): { system: string; messages: ModelMessage[] } {
   const { chatId, fromId, userText, today, language, excludeUpdateId } = input;
   const scopes: MemoryScope[] = ["workspace", `user:${fromId}`];
@@ -68,7 +76,7 @@ export function buildContext(
   }
 
   const summary = stores.history.summary(chatId);
-  const sections = [getCopy(language).coreRules(today)];
+  const sections = [buildSystemPrompt({ pack: stores.pack, brand: stores.brand.get(), today, language })];
   if (lines.length > 0) sections.push(`Fakta yang diingat:\n${capLines(lines, MEMORY_BLOCK_MAX_CHARS)}`);
   if (summary) sections.push(`Ringkasan percakapan sebelumnya:\n${summary.text}`);
 
