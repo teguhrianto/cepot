@@ -122,17 +122,60 @@ Then:
    ```bash
    npm run setup
    ```
-    It asks for the bot token, your user ID, optional helper IDs, a pack (`general` or `umroh-consultant`, Enter for `general`), a language (`en` or `id`, Enter for `en`) and an optional [OpenRouter](https://openrouter.ai) key (press Enter to skip; the free Workers AI models work without it). Then it:
+   It asks for the bot token, your user ID, optional helper IDs, a pack (`general` or `umroh-consultant`, Enter for `general`), a language (`en` or `id`, Enter for `en`), and optional keys — [OpenRouter](https://openrouter.ai), Gemini, Groq and NVIDIA (press Enter to skip any; the free Workers AI models work without them). Then it:
    - deploys the Worker to your account
    - uploads the secrets
    - registers the Telegram webhook
    - sends you "Cepot sudah terpasang ✅"
 
-Only the owner and helpers you list get replies, and only in private chats. Everyone else is ignored.
+### Who gets a reply
 
-**Commands:** `/start`, `/help`, `/brand`, `/lewati` `/skip`, `/batal` `/cancel`, `/memory`, `/forget <id>`, `/usage`, `/model`, `/reset`. Only the owner can change models, for example `/model chat openrouter/some/model:free, workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast`. `/model reset` restores the defaults.
+Only the owner and the helpers you list get replies, and only in private chats. Everyone else is ignored.
 
-**Other providers** are optional secrets, set with `npx wrangler secret put <NAME>`: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `OPENAI_COMPATIBLE_BASE_URL` (with `OPENAI_COMPATIBLE_API_KEY` and `OPENAI_COMPATIBLE_FREE`). Paid providers are only used when `ALLOW_PAID_MODELS` is `true`. `OPENROUTER_DAILY_CAP` defaults to 50 (use 1000 after a purchase of $10 or more on OpenRouter). `CEPOT_PACK` chooses the bundled pack (`general` or `umroh-consultant`, default `general`) and `CEPOT_LANGUAGE` sets the language of the bot's own messages (`en` or `id`, default `en`). See `.dev.vars.example`.
+### Commands
+
+| Command | What it does |
+|---|---|
+| `/start` | Start brand onboarding (when the profile is empty) |
+| `/help` | Show the command list |
+| `/brand` | Show the saved brand profile |
+| `/lewati` `/skip` | Skip the current onboarding question |
+| `/batal` `/cancel` | Cancel onboarding |
+| `/memory` | List saved long-term memories |
+| `/forget <id>` | Forget one memory (asks for approval first) |
+| `/usage` | Show today's calls and tokens per provider and model |
+| `/model` | Show or change the model order |
+| `/profile` | Show or switch the routing profile (A/B) |
+| `/reset` | Clear this chat's history (asks for approval first) |
+
+Only the owner can change models or profiles. For example:
+
+```
+/model chat openrouter/some/model:free, workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast
+/model reset      # restore the defaults
+```
+
+### Providers and settings
+
+Set any of these with `npx wrangler secret put <NAME>`. Everything except the Telegram and owner values is optional. See `.dev.vars.example`.
+
+| Name | Purpose |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Bot token from @BotFather (required) |
+| `TELEGRAM_WEBHOOK_SECRET` | Webhook secret (required) |
+| `WEBHOOK_PATH_SECRET` | Webhook path secret (required) |
+| `OWNER_TELEGRAM_ID` | Owner's Telegram user ID (required) |
+| `HELPER_TELEGRAM_IDS` | Comma-separated helper user IDs |
+| `OPENROUTER_API_KEY` | OpenRouter (free `:free` models) |
+| `GEMINI_API_KEY` | Google AI Studio / Gemini |
+| `GROQ_API_KEY` | Groq |
+| `NVIDIA_NIM_API_KEY` | NVIDIA NIM (trial only) |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | Paid providers |
+| `OPENAI_COMPATIBLE_BASE_URL` (+ `OPENAI_COMPATIBLE_API_KEY`, `OPENAI_COMPATIBLE_FREE`) | Any OpenAI-compatible endpoint |
+| `ALLOW_PAID_MODELS` | `true` to allow paid providers (default: off) |
+| `OPENROUTER_DAILY_CAP` | Daily OpenRouter cap (default 50; 1000 after a $10+ purchase) |
+| `CEPOT_PACK` | Bundled pack: `general` or `umroh-consultant` (default `general`) |
+| `CEPOT_LANGUAGE` | Language of the bot's own messages: `en` or `id` (default `en`) |
 
 ## Why "Cepot"?
 

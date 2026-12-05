@@ -91,7 +91,7 @@ export const COPY = {
   modelReset: "✅ Model dikembalikan ke bawaan.",
 
   // Profiles (HTML)
-  profilesHeader: "🎚️ Profil routing yang tersedia:",
+  profilesHeader: "🔀 Profil routing yang tersedia:",
   profileLine: (name: string, current: boolean) => `${current ? "✅" : "▫️"} ${escapeHtml(name)}${current ? " (aktif)" : ""}`,
   profileUsage: "Ketik /profile &lt;nama&gt; untuk mengubah. Model per peran mengikuti profil mulai giliran berikutnya.",
   profileSwitched: (name: string) => `✅ Profil diubah ke ${escapeHtml(name)}. Model mengikuti profil ini mulai giliran berikutnya.`,
@@ -219,7 +219,7 @@ export const COPY_EN: Copy = {
   modelReset: "✅ Model restored to the default.",
 
   // Profiles (HTML)
-  profilesHeader: "🎚️ Available routing profiles:",
+  profilesHeader: "🔀 Available routing profiles:",
   profileLine: (name: string, current: boolean) => `${current ? "✅" : "▫️"} ${escapeHtml(name)}${current ? " (active)" : ""}`,
   profileUsage: "Type /profile &lt;name&gt; to switch. Per-role models follow the profile from the next turn on.",
   profileSwitched: (name: string) => `✅ Profile switched to ${escapeHtml(name)}. Models follow this profile from the next turn on.`,
