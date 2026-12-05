@@ -6,6 +6,10 @@ export interface ProviderKeys {
   anthropic?: string;
   openai?: string;
   google?: string;
+  groq?: string;
+  nvidia?: string;
+  /** GEMINI_FREE !== "false". Defaults to true when unset. */
+  googleFree?: boolean;
   openaiCompatible?: { baseURL: string; apiKey?: string; free: boolean };
 }
 
@@ -80,10 +84,15 @@ function providerKeys(env: Record<string, unknown>): ProviderKeys {
   const anthropic = optionalString(env, "ANTHROPIC_API_KEY");
   const openai = optionalString(env, "OPENAI_API_KEY");
   const google = optionalString(env, "GEMINI_API_KEY");
+  const groq = optionalString(env, "GROQ_API_KEY");
+  const nvidia = optionalString(env, "NVIDIA_NIM_API_KEY");
   if (openrouter) keys.openrouter = openrouter;
   if (anthropic) keys.anthropic = anthropic;
   if (openai) keys.openai = openai;
   if (google) keys.google = google;
+  if (groq) keys.groq = groq;
+  if (nvidia) keys.nvidia = nvidia;
+  keys.googleFree = optionalString(env, "GEMINI_FREE") !== "false";
 
   const baseURL = optionalString(env, "OPENAI_COMPATIBLE_BASE_URL");
   if (baseURL) {

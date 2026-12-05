@@ -62,7 +62,7 @@ describe("parseConfig", () => {
 
   it("has no provider keys, no paid models and a cap of 50 by default", () => {
     const config = parseConfig(valid);
-    expect(config.providerKeys).toEqual({});
+    expect(config.providerKeys).toEqual({ googleFree: true });
     expect(config.allowPaidModels).toBe(false);
     expect(config.openRouterDailyCap).toBe(50);
   });
@@ -75,7 +75,19 @@ describe("parseConfig", () => {
       OPENAI_API_KEY: "",
       GEMINI_API_KEY: "g-x",
     });
-    expect(config.providerKeys).toEqual({ openrouter: "sk-or-x", anthropic: "sk-ant-x", google: "g-x" });
+    expect(config.providerKeys).toEqual({ openrouter: "sk-or-x", anthropic: "sk-ant-x", google: "g-x", googleFree: true });
+  });
+
+  it("reads the groq and nvidia keys", () => {
+    const config = parseConfig({ ...valid, GROQ_API_KEY: "gsk_x", NVIDIA_NIM_API_KEY: "nv-x" });
+    expect(config.providerKeys.groq).toBe("gsk_x");
+    expect(config.providerKeys.nvidia).toBe("nv-x");
+  });
+
+  it("defaults googleFree to true and honours GEMINI_FREE=false", () => {
+    expect(parseConfig(valid).providerKeys.googleFree).toBe(true);
+    expect(parseConfig({ ...valid, GEMINI_FREE: "true" }).providerKeys.googleFree).toBe(true);
+    expect(parseConfig({ ...valid, GEMINI_FREE: "false" }).providerKeys.googleFree).toBe(false);
   });
 
   it("reads an OpenAI-compatible endpoint, not free unless said so", () => {

@@ -195,6 +195,7 @@ function roleModelsIn(settings: SqlStorage, config: CepotConfig) {
   return loadRoleModels(storedModels(settings), {
     allowPaid: config.allowPaidModels,
     openaiCompatibleFree: config.providerKeys.openaiCompatible?.free ?? false,
+    googleFree: config.providerKeys.googleFree,
   });
 }
 
@@ -229,7 +230,9 @@ function modelCommand(args: string, ctx: CommandContext): CommandResult {
   }
   const openaiCompatibleFree = ctx.config.providerKeys.openaiCompatible?.free ?? false;
   if (!ctx.config.allowPaidModels) {
-    const paid = parsed.find((m) => !isFreeModel(m, { openaiCompatibleFree }));
+    const paid = parsed.find(
+      (m) => !isFreeModel(m, { openaiCompatibleFree, googleFree: ctx.config.providerKeys.googleFree }),
+    );
     if (paid) return { html: ctx.copy.modelPaidRefused(formatModelSpec(paid)) };
   }
 

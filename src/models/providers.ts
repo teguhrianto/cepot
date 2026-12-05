@@ -49,6 +49,24 @@ export function createModelFactory(config: CepotConfig, deps: { fetch: typeof fe
         if (!keys.google) throw new MissingProviderKeyError("google");
         return createGoogleGenerativeAI({ apiKey: keys.google, fetch: fetchImpl })(spec.model);
       }
+      case "groq": {
+        if (!keys.groq) throw new MissingProviderKeyError("groq");
+        return createOpenAICompatible({
+          name: "groq",
+          baseURL: "https://api.groq.com/openai/v1",
+          apiKey: keys.groq,
+          fetch: fetchImpl,
+        })(spec.model);
+      }
+      case "nvidia": {
+        if (!keys.nvidia) throw new MissingProviderKeyError("nvidia");
+        return createOpenAICompatible({
+          name: "nvidia",
+          baseURL: "https://integrate.api.nvidia.com/v1",
+          apiKey: keys.nvidia,
+          fetch: fetchImpl,
+        })(spec.model);
+      }
       case "openai-compatible": {
         const oc = keys.openaiCompatible;
         if (!oc?.baseURL) throw new MissingProviderKeyError("openai-compatible");

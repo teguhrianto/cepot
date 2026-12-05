@@ -1,4 +1,12 @@
-export type ProviderId = "workers-ai" | "openrouter" | "anthropic" | "openai" | "google" | "openai-compatible";
+export type ProviderId =
+  | "workers-ai"
+  | "openrouter"
+  | "anthropic"
+  | "openai"
+  | "google"
+  | "groq"
+  | "nvidia"
+  | "openai-compatible";
 export type Role = "chat" | "writing" | "background";
 /** Written "provider/model"; the model part may itself contain slashes. */
 export interface ModelSpec {
@@ -7,7 +15,16 @@ export interface ModelSpec {
 }
 export type RoleModels = Record<Role, ModelSpec[]>;
 
-const PROVIDERS: readonly ProviderId[] = ["workers-ai", "openrouter", "anthropic", "openai", "google", "openai-compatible"];
+const PROVIDERS: readonly ProviderId[] = [
+  "workers-ai",
+  "openrouter",
+  "anthropic",
+  "openai",
+  "google",
+  "groq",
+  "nvidia",
+  "openai-compatible",
+];
 const ROLES: readonly Role[] = ["chat", "writing", "background"];
 
 /** Splits on the first "/" only. Throws an Error naming the bad spec. */
@@ -26,12 +43,17 @@ export function formatModelSpec(m: ModelSpec): string {
   return `${m.provider}/${m.model}`;
 }
 
-export function isFreeModel(m: ModelSpec, opts: { openaiCompatibleFree: boolean }): boolean {
+export function isFreeModel(m: ModelSpec, opts: { openaiCompatibleFree: boolean; googleFree?: boolean }): boolean {
   switch (m.provider) {
     case "workers-ai":
       return true;
     case "openrouter":
       return m.model.endsWith(":free");
+    case "groq":
+    case "nvidia":
+      return true;
+    case "google":
+      return opts.googleFree ?? true;
     case "openai-compatible":
       return opts.openaiCompatibleFree;
     default:
@@ -75,7 +97,7 @@ function defaultsFor(role: Role): ModelSpec[] {
  */
 export function loadRoleModels(
   stored: string | null,
-  opts: { allowPaid: boolean; openaiCompatibleFree: boolean },
+  opts: { allowPaid: boolean; openaiCompatibleFree: boolean; googleFree?: boolean },
 ): { roles: RoleModels; dropped: ModelSpec[] } {
   let parsed: unknown = null;
   if (stored !== null) {

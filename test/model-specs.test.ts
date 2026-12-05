@@ -31,7 +31,7 @@ describe("parseModelSpec / formatModelSpec", () => {
 });
 
 describe("isFreeModel", () => {
-  const o = { openaiCompatibleFree: false };
+  const o = { openaiCompatibleFree: false, googleFree: false };
   it("treats :free OpenRouter and Workers AI as free", () => {
     expect(isFreeModel({ provider: "openrouter", model: "a:free" }, o)).toBe(true);
     expect(isFreeModel({ provider: "workers-ai", model: "@cf/x" }, o)).toBe(true);
@@ -45,6 +45,13 @@ describe("isFreeModel", () => {
   it("lets the option decide for openai-compatible", () => {
     expect(isFreeModel({ provider: "openai-compatible", model: "x" }, { openaiCompatibleFree: true })).toBe(true);
     expect(isFreeModel({ provider: "openai-compatible", model: "x" }, { openaiCompatibleFree: false })).toBe(false);
+  });
+  it("treats groq and nvidia as free and honours googleFree", () => {
+    const free = { openaiCompatibleFree: false, googleFree: true };
+    expect(isFreeModel({ provider: "groq", model: "openai/gpt-oss-120b" }, free)).toBe(true);
+    expect(isFreeModel({ provider: "nvidia", model: "nvidia/nemotron-3-ultra" }, free)).toBe(true);
+    expect(isFreeModel({ provider: "google", model: "gemini-3.8-flash" }, free)).toBe(true);
+    expect(isFreeModel({ provider: "google", model: "x" }, { openaiCompatibleFree: false, googleFree: false })).toBe(false);
   });
 });
 
