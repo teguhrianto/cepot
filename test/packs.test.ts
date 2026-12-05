@@ -74,6 +74,12 @@ describe("loadPack", () => {
     }
   });
 
+  it("does not mandate a fixed reply language in the pack system text", () => {
+    for (const name of ["general", "umroh-consultant"] as const) {
+      expect(loadPack(name).system).not.toMatch(/bahasa indonesia/i);
+    }
+  });
+
   it("names the available packs for an unknown name", () => {
     expect(() => loadPack("nope")).toThrow(/general, umroh-consultant/);
   });

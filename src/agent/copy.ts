@@ -86,7 +86,7 @@ export const COPY = {
   // Onboarding (HTML)
   onboardingIntro: (intro: string) => escapeHtml(intro),
   onboardingQuestion: (n: number, total: number, question: string) =>
-    `**Pertanyaan ${n}/${total}**\n${escapeHtml(question)}\n\nKetik /lewati untuk melewati, atau /batal untuk berhenti.`,
+    `<b>Pertanyaan ${n}/${total}</b>\n${escapeHtml(question)}\n\nKetik /lewati untuk melewati, atau /batal untuk berhenti.`,
   onboardingSkipped: (n: number, total: number) => `Pertanyaan ${n}/${total} dilewati.`,
   onboardingDone: (filled: string[]) =>
     filled.length === 0
@@ -191,7 +191,7 @@ export const COPY_EN: Copy = {
   // Onboarding (HTML)
   onboardingIntro: (intro: string) => escapeHtml(intro),
   onboardingQuestion: (n: number, total: number, question: string) =>
-    `**Question ${n}/${total}**\n${escapeHtml(question)}\n\nType /skip to skip, or /cancel to stop.`,
+    `<b>Question ${n}/${total}</b>\n${escapeHtml(question)}\n\nType /skip to skip, or /cancel to stop.`,
   onboardingSkipped: (n: number, total: number) => `Question ${n}/${total} skipped.`,
   onboardingDone: (filled: string[]) =>
     filled.length === 0

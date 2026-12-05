@@ -50,6 +50,20 @@ describe("coreRules", () => {
   });
 });
 
+describe("onboardingQuestion", () => {
+  it("uses <b> for the counter, not markdown ** in Indonesian", () => {
+    const html = COPY.onboardingQuestion(1, 3, "Siapa kamu?");
+    expect(html).toContain("<b>");
+    expect(html).not.toContain("**");
+  });
+
+  it("uses <b> for the counter, not markdown ** in English", () => {
+    const html = COPY_EN.onboardingQuestion(1, 3, "Who are you?");
+    expect(html).toContain("<b>");
+    expect(html).not.toContain("**");
+  });
+});
+
 describe("chosen", () => {
   it("uses the English question prefix and the English chosen label", () => {
     const html = COPY_EN.chosen("Coffee or tea?", "Tea");
