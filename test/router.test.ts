@@ -5,6 +5,7 @@ import type { MockLanguageModelV4 } from "ai/test";
 import { describe, it, expect, vi } from "vitest";
 import { z } from "zod";
 import type { CepotAgent } from "../src/agent/cepot-agent";
+import { createDeps } from "../src/agent/deps";
 import type { CepotConfig } from "../src/config";
 import { AllModelsFailedError, classifyModelError, type FailureKind } from "../src/models/errors";
 import { createModelFactory, MissingProviderKeyError } from "../src/models/providers";
@@ -99,6 +100,22 @@ describe("ModelRouter.generate", () => {
       expect(h.usage.today()).toEqual([
         { provider: "openrouter", calls: 1, failures: 1 },
         { provider: "workers-ai", calls: 1, failures: 0 },
+      ]);
+    });
+  });
+
+  it("auto-failover: a gemini 429 falls through to groq and records gemini's failure", async () => {
+    await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
+      const h = harness(state, {
+        "google/gemini-3.8-flash": [apiError(429, "rate limited")],
+        "groq/openai/gpt-oss-120b": [{ text: "dari groq" }],
+      });
+      const { result, spec } = await h.router.generate("chat", PARAMS);
+      expect(spec).toEqual(parseModelSpec("groq/openai/gpt-oss-120b"));
+      expect(result.text).toBe("dari groq");
+      expect(h.usage.today()).toEqual([
+        { provider: "google", calls: 1, failures: 1 },
+        { provider: "groq", calls: 1, failures: 0 },
       ]);
     });
   });
@@ -360,6 +377,15 @@ describe("ModelRouter.generate", () => {
     await router.generate("chat", PARAMS);
 
     expect(waits).toEqual(["openrouter", "workers-ai"]);
+  });
+});
+
+describe("createDeps", () => {
+  it("wires a real ProviderPacer so production paces each provider", async () => {
+    await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
+      const deps = createDeps(env as unknown as Env, new SubrequestBudget(), state.storage.sql);
+      expect(deps.router.pacer).toBeInstanceOf(ProviderPacer);
+    });
   });
 });
 

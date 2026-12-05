@@ -36,7 +36,12 @@ export interface ModelRouterOptions {
  * budget can't afford.
  */
 export class ModelRouter {
-  constructor(private readonly opts: ModelRouterOptions) {}
+  /** The pacer awaited before each attempt (a no-op when none was configured). */
+  readonly pacer: Pacer;
+
+  constructor(private readonly opts: ModelRouterOptions) {
+    this.pacer = opts.pacer ?? NOOP_PACER;
+  }
 
   /**
    * @throws BudgetExhaustedError when the budget can't afford the next attempt, or a counted
@@ -45,7 +50,7 @@ export class ModelRouter {
    */
   async generate(role: Role, params: GenerateParams): Promise<{ result: GenerateResult; spec: ModelSpec }> {
     const { factory, budget, usage } = this.opts;
-    const pacer = this.opts.pacer ?? NOOP_PACER;
+    const pacer = this.pacer;
     const roles = typeof this.opts.roles === "function" ? this.opts.roles() : this.opts.roles;
     const failures: ModelFailure[] = [];
 

@@ -11,6 +11,7 @@ import {
   type RoleModels,
 } from "../models/specs";
 import type { UsageStore } from "../models/usage";
+import { DEFAULT_PROFILE, isProfile, PROFILE_NAMES, PROFILES, type ProfileId } from "../models/profiles";
 import { BRAND_FIELDS, type Pack } from "../packs/types";
 import { isPackName, PACK_NAMES, type PackName } from "../packs/names";
 import type { InlineButton } from "../telegram/client";
@@ -37,6 +38,8 @@ export type CommandResult = {
   interaction?: Omit<Interaction, "id" | "createdAt" | "resolvedAt" | "resolution" | "messageId">;
   /** Set by `/packs <name>`: the caller switches the active pack before delivering `html`. */
   switchPack?: PackName;
+  /** Set by `/profile <name>`: the caller switches the active profile before delivering `html`. */
+  profile?: ProfileId;
 } | null;
 
 export interface CommandContext {
@@ -57,6 +60,7 @@ export interface CommandContext {
 
 const ROLES: readonly Role[] = ["chat", "writing", "background"];
 const MODELS_KEY = "models";
+const PROFILE_KEY = "profile";
 
 /** Handles a slash command in code, with no model call. */
 export function handleCommand(text: string, ctx: CommandContext): CommandResult {
@@ -89,6 +93,8 @@ export function handleCommand(text: string, ctx: CommandContext): CommandResult 
       return modelCommand(args, ctx);
     case "packs":
       return packsCommand(args, ctx);
+    case "profile":
+      return profileCommand(args, ctx);
     case "reset":
       return {
         html: ctx.copy.confirmReset,
@@ -127,6 +133,20 @@ function packsCommand(args: string, ctx: CommandContext): CommandResult {
   if (!isPackName(name)) return { html: ctx.copy.packUnknown(name) };
   if (name === ctx.pack.meta.name) return { html: ctx.copy.packAlready(name) };
   return { html: ctx.copy.packSwitched(name), switchPack: name };
+}
+
+/** `/profile`: list the profiles, or `/profile <name>` to switch (owner only). */
+function profileCommand(args: string, ctx: CommandContext): CommandResult {
+  const name = args.trim().toLowerCase();
+  const current = currentProfile(ctx.settings);
+  if (name === "") {
+    const lines = PROFILE_NAMES.map((p) => ctx.copy.profileLine(p, p === current));
+    return { html: [ctx.copy.profilesHeader, ...lines, ctx.copy.profileUsage].join("\n") };
+  }
+  if (!ctx.isOwner) return { html: ctx.copy.profileOwnerOnly };
+  if (!isProfile(name)) return { html: ctx.copy.profileUnknown(name) };
+  if (name === current) return { html: ctx.copy.profileAlready(name) };
+  return { html: ctx.copy.profileSwitched(name), profile: name };
 }
 
 /** `/lewati` or `/skip`: advance without an answer. Skipping the last question finishes and saves earlier answers. */
@@ -204,6 +224,25 @@ export function currentRoleModels(settings: SqlStorage, config: CepotConfig): Ro
   return roleModelsIn(settings, config).roles;
 }
 
+/** The stored profile id, or DEFAULT_PROFILE when it is missing or not a known id. */
+export function currentProfile(settings: SqlStorage): ProfileId {
+  const value = settings.exec<{ value: string }>("SELECT value FROM settings WHERE key = ?", PROFILE_KEY).toArray()[0]?.value;
+  return isProfile(value) ? value : DEFAULT_PROFILE;
+}
+
+/**
+ * The role lists for `profile`: a per-role `/model` override if present, else that profile's order,
+ * with paid models dropped unless allowed. Workers AI stays the last resort for every role.
+ */
+export function roleModelsFor(settings: SqlStorage, config: CepotConfig, profile: ProfileId) {
+  return loadRoleModels(storedModels(settings), {
+    allowPaid: config.allowPaidModels,
+    openaiCompatibleFree: config.providerKeys.openaiCompatible?.free ?? false,
+    googleFree: config.providerKeys.googleFree,
+    defaults: PROFILES[profile],
+  });
+}
+
 function modelCommand(args: string, ctx: CommandContext): CommandResult {
   if (args === "") return showModels(ctx);
   if (!ctx.isOwner) return { html: ctx.copy.ownerOnly };
@@ -258,7 +297,7 @@ function readOverrides(stored: string | null): Record<string, unknown> {
 }
 
 function showModels(ctx: CommandContext): CommandResult {
-  const { roles, dropped } = roleModelsIn(ctx.settings, ctx.config);
+  const { roles, dropped } = roleModelsFor(ctx.settings, ctx.config, currentProfile(ctx.settings));
   const lines = [ctx.copy.modelHeader, ...ROLES.map((r) => ctx.copy.modelRoleLine(r, roles[r].map(formatModelSpec)))];
   if (dropped.length > 0) lines.push(ctx.copy.modelDropped(dropped.map(formatModelSpec)));
   lines.push("", ctx.copy.modelUsage);

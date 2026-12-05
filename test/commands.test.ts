@@ -144,6 +144,58 @@ describe("handleCommand", () => {
     });
   });
 
+  describe("/profile", () => {
+    it("lists the profiles and marks the current one", async () => {
+      await withCtx((run) => {
+        const res = run("/profile")!;
+        expect(res.html).toContain(COPY.profilesHeader);
+        expect(res.html).toContain("intelligence");
+        expect(res.html).toContain("volume");
+        expect(res.html).toContain("(aktif)");
+        expect(res.profile).toBeUndefined();
+      });
+    });
+
+    it("switches to another profile as the owner", async () => {
+      await withCtx((run) => {
+        const res = run("/profile volume")!;
+        expect(res.profile).toBe("volume");
+        expect(res.html).toBe(COPY.profileSwitched("volume"));
+      });
+    });
+
+    it("refuses a non-owner switch", async () => {
+      await withCtx((run) => {
+        const res = run("/profile volume", "helper")!;
+        expect(res.html).toBe(COPY.profileOwnerOnly);
+        expect(res.profile).toBeUndefined();
+      });
+    });
+
+    it("rejects an unknown profile", async () => {
+      await withCtx((run) => {
+        const res = run("/profile nope")!;
+        expect(res.html).toBe(COPY.profileUnknown("nope"));
+        expect(res.profile).toBeUndefined();
+      });
+    });
+
+    it("is a no-op when already on that profile", async () => {
+      await withCtx((run) => {
+        const res = run("/profile intelligence")!;
+        expect(res.html).toBe(COPY.profileAlready("intelligence"));
+        expect(res.profile).toBeUndefined();
+      });
+    });
+
+    it("uses English copy when the language is en", async () => {
+      await withCtx((run) => {
+        const res = run("/profile", "owner", { ...baseConfig, language: "en" })!;
+        expect(res.html).toContain(COPY_EN.profilesHeader);
+      });
+    });
+  });
+
   describe("/start", () => {
     it("starts onboarding when the brand is empty", async () => {
       await withCtx((run, { sql }) => {

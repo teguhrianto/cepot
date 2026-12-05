@@ -1,5 +1,6 @@
 import type { Language } from "../language";
 import { escapeHtml } from "../telegram/format";
+import { PROFILE_NAMES } from "../models/profiles";
 import { PACK_NAMES } from "../packs/names";
 
 /** User-facing strings (Bahasa Indonesia). The `id` dictionary. */
@@ -58,6 +59,7 @@ export const COPY = {
     "/forget &lt;id&gt; - hapus satu memori\n" +
     "/usage - pemakaian model hari ini\n" +
     "/model - lihat atau ubah model\n" +
+    "/profile - lihat atau ubah profil routing\n" +
     "/packs - lihat atau ubah paket\n" +
     "/reset - hapus riwayat percakapan ini\n" +
     "/help - tampilkan pesan ini",
@@ -84,6 +86,15 @@ export const COPY = {
     `Model "${escapeHtml(spec)}" berbayar, jadi ditolak. Setel ALLOW_PAID_MODELS=true untuk mengizinkannya. Tidak ada yang disimpan.`,
   modelSaved: (role: string, specs: string[]) => `✅ Model ${role} diubah: ${specs.map(escapeHtml).join(", ")}`,
   modelReset: "✅ Model dikembalikan ke bawaan.",
+
+  // Profiles (HTML)
+  profilesHeader: "🎚️ Profil routing yang tersedia:",
+  profileLine: (name: string, current: boolean) => `${current ? "✅" : "▫️"} ${escapeHtml(name)}${current ? " (aktif)" : ""}`,
+  profileUsage: "Ketik /profile &lt;nama&gt; untuk mengubah. Model per peran mengikuti profil mulai giliran berikutnya.",
+  profileSwitched: (name: string) => `✅ Profil diubah ke ${escapeHtml(name)}. Model mengikuti profil ini mulai giliran berikutnya.`,
+  profileAlready: (name: string) => `Profil sudah aktif: ${escapeHtml(name)}.`,
+  profileUnknown: (name: string) => `Profil "${escapeHtml(name)}" tidak dikenal. Pilihan: ${PROFILE_NAMES.join(", ")}.`,
+  profileOwnerOnly: "Maaf, hanya pemilik Cepot yang bisa mengubah profil 🙏",
 
   // Packs (HTML)
   packsHeader: "📦 Paket yang tersedia:",
@@ -173,6 +184,7 @@ export const COPY_EN: Copy = {
     "/forget &lt;id&gt; - delete one memory\n" +
     "/usage - today's model usage\n" +
     "/model - show or change the model\n" +
+    "/profile - show or change the routing profile\n" +
     "/packs - show or change the pack\n" +
     "/reset - delete this conversation's history\n" +
     "/help - show this message",
@@ -199,6 +211,15 @@ export const COPY_EN: Copy = {
     `Model "${escapeHtml(spec)}" is paid, so it was refused. Set ALLOW_PAID_MODELS=true to allow it. Nothing was saved.`,
   modelSaved: (role: string, specs: string[]) => `✅ ${role} model changed: ${specs.map(escapeHtml).join(", ")}`,
   modelReset: "✅ Model restored to the default.",
+
+  // Profiles (HTML)
+  profilesHeader: "🎚️ Available routing profiles:",
+  profileLine: (name: string, current: boolean) => `${current ? "✅" : "▫️"} ${escapeHtml(name)}${current ? " (active)" : ""}`,
+  profileUsage: "Type /profile &lt;name&gt; to switch. Per-role models follow the profile from the next turn on.",
+  profileSwitched: (name: string) => `✅ Profile switched to ${escapeHtml(name)}. Models follow this profile from the next turn on.`,
+  profileAlready: (name: string) => `Profile is already active: ${escapeHtml(name)}.`,
+  profileUnknown: (name: string) => `Unknown profile "${escapeHtml(name)}". Choices: ${PROFILE_NAMES.join(", ")}.`,
+  profileOwnerOnly: "Sorry, only Cepot's owner can change the profile 🙏",
 
   // Packs (HTML)
   packsHeader: "📦 Available packs:",

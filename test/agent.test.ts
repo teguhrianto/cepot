@@ -6,6 +6,7 @@ import { COPY } from "../src/agent/copy";
 import { BrandStore } from "../src/brand/store";
 import { MIGRATIONS, runMigrations } from "../src/db/migrations";
 import { MemoryStore } from "../src/memory/store";
+import { PROFILES } from "../src/models/profiles";
 import { loadPack } from "../src/packs/registry";
 import { TelegramApiError } from "../src/telegram/client";
 import type { ParsedUpdate } from "../src/telegram/types";
@@ -331,6 +332,35 @@ describe("CepotAgent", () => {
         );
         agent.syncPack("general");
         expect(count(state, "SELECT COUNT(*) AS n FROM messages")).toBe(1);
+      });
+    });
+  });
+
+  describe("applyProfile", () => {
+    const storedProfile = (state: DurableObjectState) =>
+      state.storage.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'profile'").toArray()[0]?.value;
+
+    it("persists the profile and changes the resolved roles", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        expect(storedProfile(state)).toBeUndefined();
+        expect(agent.resolveRoles()).toEqual(PROFILES.intelligence);
+
+        agent.applyProfile("volume");
+        expect(storedProfile(state)).toBe("volume");
+        expect(agent.resolveRoles()).toEqual(PROFILES.volume);
+      });
+    });
+
+    it("keeps a per-role /model override above the profile", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        state.storage.sql.exec(
+          "INSERT INTO settings (key, value) VALUES ('models', ?)",
+          JSON.stringify({ chat: ["workers-ai/@cf/override"] }),
+        );
+        agent.applyProfile("volume");
+        const roles = agent.resolveRoles();
+        expect(roles.chat).toEqual([{ provider: "workers-ai", model: "@cf/override" }]);
+        expect(roles.writing).toEqual(PROFILES.volume.writing);
       });
     });
   });
