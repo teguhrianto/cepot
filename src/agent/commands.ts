@@ -11,9 +11,19 @@ import {
   type RoleModels,
 } from "../models/specs";
 import type { UsageStore } from "../models/usage";
+import { BRAND_FIELDS, type Pack } from "../packs/types";
 import type { InlineButton } from "../telegram/client";
+import type { BrandStore } from "../brand/store";
 import type { Copy } from "./copy";
 import type { Interaction } from "./interactions";
+import {
+  answerOnboarding,
+  BRAND_FIELD_LABELS,
+  cancelOnboarding,
+  type OnboardingStore,
+  skipOnboarding,
+  startOnboarding,
+} from "./onboarding";
 
 /**
  * What to send for a slash command. `null` means the text is not a command.
@@ -36,6 +46,10 @@ export interface CommandContext {
   settings: SqlStorage;
   config: CepotConfig;
   copy: Copy;
+  pack: Pack;
+  brand: BrandStore;
+  onboarding: OnboardingStore;
+  now: () => number;
 }
 
 const ROLES: readonly Role[] = ["chat", "writing", "background"];
@@ -51,8 +65,17 @@ export function handleCommand(text: string, ctx: CommandContext): CommandResult 
 
   switch (name) {
     case "start":
+      return startCommand(ctx);
     case "help":
       return { html: ctx.copy.help };
+    case "brand":
+      return brandCommand(ctx);
+    case "lewati":
+    case "skip":
+      return skipCommand(ctx);
+    case "batal":
+    case "cancel":
+      return cancelCommand(ctx);
     case "memory":
       return memoryCommand(ctx);
     case "forget":
@@ -69,6 +92,37 @@ export function handleCommand(text: string, ctx: CommandContext): CommandResult 
     default:
       return { html: ctx.copy.unknownCommand };
   }
+}
+
+/** `/start`: first-run onboarding, or a welcome-back when the brand already exists. */
+function startCommand(ctx: CommandContext): CommandResult {
+  if (ctx.brand.isEmpty()) return startOnboarding({ pack: ctx.pack, onboarding: ctx.onboarding, copy: ctx.copy });
+  return { html: ctx.copy.welcomeBack };
+}
+
+/** `/brand`: the profile, one line per non-empty field, or a note that it is empty. */
+function brandCommand(ctx: CommandContext): CommandResult {
+  const profile = ctx.brand.get();
+  const lines = BRAND_FIELDS.filter((key) => profile[key].trim() !== "").map((key) =>
+    ctx.copy.brandLine(BRAND_FIELD_LABELS[key], profile[key]),
+  );
+  if (lines.length === 0) return { html: ctx.copy.brandEmpty };
+  return { html: [ctx.copy.brandHeader, ...lines].join("\n") };
+}
+
+/** `/lewati` or `/skip`: advance without an answer. Skipping the last question finishes and saves earlier answers. */
+function skipCommand(ctx: CommandContext): CommandResult {
+  const state = ctx.onboarding.get();
+  if (!state) return { html: ctx.copy.nothingToSkip };
+  const isLast = state.step >= ctx.pack.onboarding.questions.length - 1;
+  if (isLast) return answerOnboarding("", ctx);
+  return skipOnboarding({ pack: ctx.pack, onboarding: ctx.onboarding, copy: ctx.copy });
+}
+
+/** `/batal` or `/cancel`: stop onboarding. */
+function cancelCommand(ctx: CommandContext): CommandResult {
+  if (!ctx.onboarding.get()) return { html: ctx.copy.nothingToCancel };
+  return cancelOnboarding({ onboarding: ctx.onboarding, copy: ctx.copy });
 }
 
 function approval(ctx: CommandContext, payload: unknown) {

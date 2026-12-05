@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import type { CepotAgent, ContinuePayload } from "../src/agent/cepot-agent";
 import { COPY } from "../src/agent/copy";
 import { MIGRATIONS, runMigrations } from "../src/db/migrations";
+import { loadPack } from "../src/packs/registry";
 import { TelegramApiError } from "../src/telegram/client";
 import type { ParsedUpdate } from "../src/telegram/types";
 import { count, fakeTelegram, NOW, OWNER, received, textUpdate, useFakes, type Sent } from "./helpers/agent";
@@ -211,6 +212,71 @@ describe("CepotAgent", () => {
       await agent.cleanup();
       expect(sql.exec<{ update_id: number }>("SELECT update_id FROM turn_runs ORDER BY update_id").toArray().map((r) => r.update_id)).toEqual([3, 4, 5, 6]);
       expect(sql.exec<{ id: number }>("SELECT id FROM pending_interactions ORDER BY id").toArray().map((r) => r.id)).toEqual([2, 3]);
+    });
+  });
+
+  describe("onboarding", () => {
+    const pack = loadPack("general");
+
+    it("/start replies with question 1 and makes no model call", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const { sent, calls } = useFakes(agent, state, { model: [] });
+        received(state, 30);
+        await agent.handleTurn(textUpdate(30, "/start"));
+        expect(calls()).toBe(0);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]!.html).toContain(pack.onboarding.questions[0]!.prompt);
+        expect(count(state, "SELECT COUNT(*) AS n FROM settings WHERE key = 'onboarding'")).toBe(1);
+      });
+    });
+
+    it("feeds the next answer as question 2, still with no model call", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const { sent, calls } = useFakes(agent, state, { model: [] });
+        received(state, 31);
+        await agent.handleTurn(textUpdate(31, "/start"));
+        received(state, 32);
+        await agent.handleTurn(textUpdate(32, "aku konsultan"));
+        expect(calls()).toBe(0);
+        expect(sent).toHaveLength(2);
+        expect(sent[1]!.html).toContain(pack.onboarding.questions[1]!.prompt);
+      });
+    });
+
+    it("finishes after the last answer, then the next text reaches the model with the brand", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const { model, calls } = useFakes(agent, state, { model: [{ text: "Halo!" }] });
+        let id = 40;
+        received(state, id);
+        await agent.handleTurn(textUpdate(id++, "/start"));
+        for (const q of pack.onboarding.questions) {
+          received(state, id);
+          await agent.handleTurn(textUpdate(id++, `jawaban ${q.key}`));
+        }
+        expect(count(state, "SELECT COUNT(*) AS n FROM settings WHERE key = 'onboarding'")).toBe(0);
+
+        const before = calls();
+        received(state, id);
+        await agent.handleTurn(textUpdate(id, "halo lagi"));
+        expect(calls()).toBe(before + 1);
+        const prompt = JSON.stringify(model.doGenerateCalls.at(-1)!.prompt);
+        expect(prompt).toContain("Profil brand:");
+        expect(prompt).toContain("jawaban story");
+      });
+    });
+
+    it("answers a command mid-onboarding without advancing the state", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const { sent, calls } = useFakes(agent, state, { model: [] });
+        received(state, 50);
+        await agent.handleTurn(textUpdate(50, "/start"));
+        received(state, 51);
+        await agent.handleTurn(textUpdate(51, "/help"));
+        expect(calls()).toBe(0);
+        expect(sent.at(-1)!.html).toContain("/memory");
+        const row = state.storage.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'onboarding'").toArray()[0]!;
+        expect(JSON.parse(row.value).step).toBe(0);
+      });
     });
   });
 });

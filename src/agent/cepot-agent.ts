@@ -17,6 +17,7 @@ import { handleCommand, type CommandContext, type CommandResult } from "./comman
 import { getCopy, type Copy } from "./copy";
 import { createDeps, type AgentDeps } from "./deps";
 import { InteractionStore, type Interaction } from "./interactions";
+import { answerOnboarding, OnboardingStore } from "./onboarding";
 import { TURN_START_RESERVE, TurnRunner, type RunOutcome } from "./runner";
 import { SUMMARY_TRIGGER, summarizeChat } from "./summarizer";
 
@@ -77,6 +78,7 @@ export class CepotAgent extends Agent<Env> {
   private readonly interactions: InteractionStore;
   private readonly usage: UsageStore;
   private readonly brand: BrandStore;
+  private readonly onboarding: OnboardingStore;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -88,6 +90,7 @@ export class CepotAgent extends Agent<Env> {
     this.interactions = new InteractionStore(sql, now);
     this.usage = new UsageStore(sql, now);
     this.brand = new BrandStore(sql, now);
+    this.onboarding = new OnboardingStore(sql);
   }
 
   private get d(): AgentDeps {
@@ -375,6 +378,18 @@ export class CepotAgent extends Agent<Env> {
     if (p.text !== undefined) {
       const command = handleCommand(p.text, this.commandContext(p));
       if (command) return this.deliverCommand(p, command);
+      // Not a command: an active onboarding answers in code, before the model, and is not stored in history.
+      if (this.onboarding.get() !== null) {
+        const result = answerOnboarding(p.text, {
+          pack: loadPack(this.cfg.pack),
+          onboarding: this.onboarding,
+          brand: this.brand,
+          settings: this.ctx.storage.sql,
+          now: () => this.d.now(),
+          copy: this.copy,
+        });
+        return this.deliverCommand(p, { html: result.html });
+      }
     }
 
     let outcome: RunOutcome;
@@ -571,6 +586,10 @@ export class CepotAgent extends Agent<Env> {
       settings: this.ctx.storage.sql,
       config: this.cfg,
       copy: this.copy,
+      pack: loadPack(this.cfg.pack),
+      brand: this.brand,
+      onboarding: this.onboarding,
+      now: () => this.d.now(),
     };
   }
 

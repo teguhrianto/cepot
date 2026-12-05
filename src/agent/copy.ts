@@ -82,6 +82,23 @@ export const COPY = {
     `Model "${escapeHtml(spec)}" berbayar, jadi ditolak. Setel ALLOW_PAID_MODELS=true untuk mengizinkannya. Tidak ada yang disimpan.`,
   modelSaved: (role: string, specs: string[]) => `✅ Model ${role} diubah: ${specs.map(escapeHtml).join(", ")}`,
   modelReset: "✅ Model dikembalikan ke bawaan.",
+
+  // Onboarding (HTML)
+  onboardingIntro: (intro: string) => escapeHtml(intro),
+  onboardingQuestion: (n: number, total: number, question: string) =>
+    `**Pertanyaan ${n}/${total}**\n${escapeHtml(question)}\n\nKetik /lewati untuk melewati, atau /batal untuk berhenti.`,
+  onboardingSkipped: (n: number, total: number) => `Pertanyaan ${n}/${total} dilewati.`,
+  onboardingDone: (filled: string[]) =>
+    filled.length === 0
+      ? "✅ Onboarding selesai. Belum ada jawaban yang disimpan; isi kapan saja lewat /brand."
+      : `✅ Onboarding selesai. Tersimpan: ${filled.map(escapeHtml).join(", ")}. Ubah kapan saja lewat /brand.`,
+  onboardingCancelled: "Onboarding dibatalkan. Mulai lagi kapan saja dengan /start.",
+  welcomeBack: "Halo lagi! 👋 Ngobrol atau minta bantuan seperti biasa. Ketik /help untuk melihat perintah.",
+  brandHeader: "Profil brand:",
+  brandEmpty: "Profil brand masih kosong. Isi dulu dengan /start, atau ceritakan langsung ke Cepot.",
+  brandLine: (label: string, value: string) => `${escapeHtml(label)}: ${escapeHtml(value)}`,
+  nothingToSkip: "Tidak ada onboarding yang sedang berjalan.",
+  nothingToCancel: "Tidak ada onboarding yang sedang berjalan.",
 };
 
 /** Every key and function signature the dictionaries share. A missing English key is a type error. */
@@ -170,6 +187,23 @@ export const COPY_EN: Copy = {
     `Model "${escapeHtml(spec)}" is paid, so it was refused. Set ALLOW_PAID_MODELS=true to allow it. Nothing was saved.`,
   modelSaved: (role: string, specs: string[]) => `✅ ${role} model changed: ${specs.map(escapeHtml).join(", ")}`,
   modelReset: "✅ Model restored to the default.",
+
+  // Onboarding (HTML)
+  onboardingIntro: (intro: string) => escapeHtml(intro),
+  onboardingQuestion: (n: number, total: number, question: string) =>
+    `**Question ${n}/${total}**\n${escapeHtml(question)}\n\nType /skip to skip, or /cancel to stop.`,
+  onboardingSkipped: (n: number, total: number) => `Question ${n}/${total} skipped.`,
+  onboardingDone: (filled: string[]) =>
+    filled.length === 0
+      ? "✅ Onboarding done. No answers saved yet; fill them in any time with /brand."
+      : `✅ Onboarding done. Saved: ${filled.map(escapeHtml).join(", ")}. Change any time with /brand.`,
+  onboardingCancelled: "Onboarding cancelled. Start again any time with /start.",
+  welcomeBack: "Hi again! 👋 Chat or ask for help as usual. Type /help to see the commands.",
+  brandHeader: "Brand profile:",
+  brandEmpty: "Your brand profile is still empty. Fill it in with /start, or just tell Cepot.",
+  brandLine: (label: string, value: string) => `${escapeHtml(label)}: ${escapeHtml(value)}`,
+  nothingToSkip: "There is no onboarding in progress.",
+  nothingToCancel: "There is no onboarding in progress.",
 };
 
 /** The dictionary for the configured language of the bot's own messages. */

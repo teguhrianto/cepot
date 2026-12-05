@@ -2,13 +2,16 @@ import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 import type { CepotAgent } from "../src/agent/cepot-agent";
-import { COPY } from "../src/agent/copy";
+import { COPY, COPY_EN } from "../src/agent/copy";
 import { handleCommand } from "../src/agent/commands";
+import { OnboardingStore } from "../src/agent/onboarding";
+import { BrandStore } from "../src/brand/store";
 import type { CepotConfig } from "../src/config";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
 import { loadRoleModels } from "../src/models/specs";
 import { UsageStore } from "../src/models/usage";
+import { loadPack } from "../src/packs/registry";
 
 let n = 0;
 const stub = () => env.CEPOT.getByName(`commands-test-${n++}`);
@@ -46,7 +49,21 @@ async function withCtx(
     const usage = new UsageStore(sql, () => NOW);
     const run = (text: string, who: "owner" | "helper" = "owner", config: CepotConfig = baseConfig) => {
       const fromId = who === "owner" ? OWNER : HELPER;
-      return handleCommand(text, { chatId: fromId, fromId, isOwner: who === "owner", memory, history, usage, settings: sql, config, copy: COPY });
+      return handleCommand(text, {
+        chatId: fromId,
+        fromId,
+        isOwner: who === "owner",
+        memory,
+        history,
+        usage,
+        settings: sql,
+        config,
+        copy: config.language === "en" ? COPY_EN : COPY,
+        pack: loadPack(config.pack),
+        brand: new BrandStore(sql, () => NOW),
+        onboarding: new OnboardingStore(sql),
+        now: () => NOW,
+      });
     };
     await fn(run, { memory, history, usage, sql });
   });
@@ -62,9 +79,8 @@ describe("handleCommand", () => {
     });
   });
 
-  it("answers /start and /help with the command list, even with an @BotName suffix", async () => {
+  it("answers /help with the command list, even with an @BotName suffix", async () => {
     await withCtx((run) => {
-      expect(run("/start")?.html).toContain("/memory");
       expect(run("/help")?.html).toContain("/forget");
       expect(run("/help@CepotBot")?.html).toBe(run("/help")?.html);
     });
@@ -73,6 +89,76 @@ describe("handleCommand", () => {
   it("answers unknown commands", async () => {
     await withCtx((run) => {
       expect(run("/xyz")?.html).toBe(COPY.unknownCommand);
+    });
+  });
+
+  describe("/start", () => {
+    it("starts onboarding when the brand is empty", async () => {
+      await withCtx((run, { sql }) => {
+        const html = run("/start")!.html;
+        expect(html).toContain(loadPack("general").onboarding.questions[0]!.prompt);
+        expect(sql.exec("SELECT 1 FROM settings WHERE key = 'onboarding'").toArray()).toHaveLength(1);
+      });
+    });
+
+    it("welcomes back when the brand is already filled", async () => {
+      await withCtx((run, { sql }) => {
+        new BrandStore(sql, () => NOW).update({ story: "S" });
+        expect(run("/start")?.html).toBe(COPY.welcomeBack);
+      });
+    });
+  });
+
+  describe("/brand", () => {
+    it("lists the non-empty fields under the header", async () => {
+      await withCtx((run, { sql }) => {
+        new BrandStore(sql, () => NOW).update({ story: "S" });
+        const html = run("/brand")!.html;
+        expect(html).toContain("Profil brand");
+        expect(html).toContain("S");
+      });
+    });
+
+    it("says so when the brand is empty", async () => {
+      await withCtx((run) => {
+        expect(run("/brand")?.html).toBe(COPY.brandEmpty);
+      });
+    });
+  });
+
+  describe("/lewati and /batal", () => {
+    it("say there is nothing to skip or cancel without onboarding, for both alias pairs", async () => {
+      await withCtx((run) => {
+        expect(run("/lewati")?.html).toBe(COPY.nothingToSkip);
+        expect(run("/skip")?.html).toBe(COPY.nothingToSkip);
+        expect(run("/batal")?.html).toBe(COPY.nothingToCancel);
+        expect(run("/cancel")?.html).toBe(COPY.nothingToCancel);
+      });
+    });
+
+    it("skip advances and cancel clears an active onboarding", async () => {
+      await withCtx((run, { sql }) => {
+        run("/start");
+        const skipped = run("/lewati")!.html;
+        expect(skipped).toContain(loadPack("general").onboarding.questions[1]!.prompt);
+        expect(run("/batal")?.html).toBe(COPY.onboardingCancelled);
+        expect(sql.exec("SELECT 1 FROM settings WHERE key = 'onboarding'").toArray()).toHaveLength(0);
+      });
+    });
+  });
+
+  describe("English copy", () => {
+    it("returns English onboarding and brand text", async () => {
+      const en: CepotConfig = { ...baseConfig, language: "en" };
+      await withCtx((run) => {
+        expect(run("/brand", "owner", en)?.html).toBe(COPY_EN.brandEmpty);
+        expect(run("/lewati", "owner", en)?.html).toBe(COPY_EN.nothingToSkip);
+        expect(run("/batal", "owner", en)?.html).toBe(COPY_EN.nothingToCancel);
+        const start = run("/start", "owner", en)!.html;
+        expect(start).toContain("Question 1");
+        expect(start).toContain("/skip");
+        expect(start).toContain("/cancel");
+      });
     });
   });
 
