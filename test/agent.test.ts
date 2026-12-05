@@ -19,8 +19,8 @@ const LONG_REPLY = "A".repeat(3000) + "\n" + "B".repeat(3000);
 describe("migrations", () => {
   it("are idempotent and create processed_updates", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage)).toBe(3);
-      expect(runMigrations(state.storage)).toBe(3);
+      expect(runMigrations(state.storage)).toBe(4);
+      expect(runMigrations(state.storage)).toBe(4);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates")).toBe(0);
     });
   });

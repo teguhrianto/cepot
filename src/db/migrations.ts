@@ -93,6 +93,20 @@ export const MIGRATIONS: string[] = [
    CREATE INDEX pending_open ON pending_interactions (chat_id, resolved_at);`,
   // v3: remember whether a failed run was out of quota, so a retried failure notice shows the same copy
   `ALTER TABLE turn_runs ADD COLUMN all_quota INTEGER NOT NULL DEFAULT 0;`,
+  // v4: the single-row brand profile filled in by pack onboarding
+  `CREATE TABLE brand_profile (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     story TEXT NOT NULL DEFAULT '',
+     voice TEXT NOT NULL DEFAULT '',
+     audience TEXT NOT NULL DEFAULT '',
+     offers TEXT NOT NULL DEFAULT '',
+     pillars TEXT NOT NULL DEFAULT '',
+     words_use TEXT NOT NULL DEFAULT '',
+     words_avoid TEXT NOT NULL DEFAULT '',
+     voice_id TEXT NOT NULL DEFAULT '',
+     voice_style TEXT NOT NULL DEFAULT '',
+     updated_at INTEGER NOT NULL
+   );`,
 ];
 
 /**
