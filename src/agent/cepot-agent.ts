@@ -6,7 +6,8 @@ import { HistoryStore } from "../history/store";
 import { MemoryStore } from "../memory/store";
 import { AllModelsFailedError, findBudgetExhausted } from "../models/errors";
 import { UsageStore } from "../models/usage";
-import { loadPack } from "../packs/registry";
+import { loadPack, type PackName } from "../packs/registry";
+import type { Pack } from "../packs/types";
 import { SubrequestBudget } from "../runtime/budget";
 import { TelegramApiError, type InlineButton } from "../telegram/client";
 import { splitMessage } from "../telegram/format";
@@ -73,6 +74,8 @@ export class CepotAgent extends Agent<Env> {
   private readonly busy = new Set<number>();
   private inFlightAlarms = 0;
   private config?: CepotConfig;
+  /** The bundled pack this deployment runs, loaded once and passed to the runner and commands. */
+  private readonly pack: Pack;
   private readonly memory: MemoryStore;
   private readonly history: HistoryStore;
   private readonly interactions: InteractionStore;
@@ -91,6 +94,8 @@ export class CepotAgent extends Agent<Env> {
     this.usage = new UsageStore(sql, now);
     this.brand = new BrandStore(sql, now);
     this.onboarding = new OnboardingStore(sql);
+    this.pack = loadPack(this.cfg.pack);
+    this.syncPack(this.cfg.pack);
   }
 
   private get d(): AgentDeps {
@@ -103,6 +108,25 @@ export class CepotAgent extends Agent<Env> {
 
   private get copy(): Copy {
     return getCopy(this.cfg.language);
+  }
+
+  /**
+   * Adopt `pack` as the active pack. When a different pack was stored, chat history and summaries are
+   * cleared (long-term memories and the brand profile survive). An equal or missing stored value leaves
+   * history untouched, so a first run after upgrading keeps its history. Always upserts the new value.
+   */
+  syncPack(pack: PackName): void {
+    const sql = this.ctx.storage.sql;
+    const row = sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'pack'").toArray()[0];
+    if (row && row.value === pack) return;
+    if (row) {
+      this.history.clearAll();
+      console.log(`cepot: pack switched from ${row.value} to ${pack}; chat history cleared`);
+    }
+    sql.exec(
+      "INSERT INTO settings (key, value) VALUES ('pack', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      pack,
+    );
   }
 
   /**
@@ -381,7 +405,7 @@ export class CepotAgent extends Agent<Env> {
       // Not a command: an active onboarding answers in code, before the model, and is not stored in history.
       if (this.onboarding.get() !== null) {
         const result = answerOnboarding(p.text, {
-          pack: loadPack(this.cfg.pack),
+          pack: this.pack,
           onboarding: this.onboarding,
           brand: this.brand,
           settings: this.ctx.storage.sql,
@@ -566,7 +590,7 @@ export class CepotAgent extends Agent<Env> {
       memory: this.memory,
       history: this.history,
       interactions: this.interactions,
-      pack: loadPack(this.cfg.pack),
+      pack: this.pack,
       brand: this.brand,
       now: () => this.d.now(),
       // The person's calendar day, in WIB.
@@ -586,7 +610,7 @@ export class CepotAgent extends Agent<Env> {
       settings: this.ctx.storage.sql,
       config: this.cfg,
       copy: this.copy,
-      pack: loadPack(this.cfg.pack),
+      pack: this.pack,
       brand: this.brand,
       onboarding: this.onboarding,
       now: () => this.d.now(),

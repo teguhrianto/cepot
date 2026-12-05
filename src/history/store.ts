@@ -119,4 +119,10 @@ export class HistoryStore {
     this.sql.exec("DELETE FROM messages WHERE chat_id = ?", chatId);
     this.sql.exec("DELETE FROM summaries WHERE chat_id = ?", chatId);
   }
+
+  /** Delete every chat's messages (the FTS trigger de-indexes them) and every summary. Used when the pack changes. */
+  clearAll(): void {
+    this.sql.exec("DELETE FROM messages");
+    this.sql.exec("DELETE FROM summaries");
+  }
 }
