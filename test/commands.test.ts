@@ -368,8 +368,8 @@ describe("handleCommand", () => {
         usage.record("workers-ai", true);
         usage.record("workers-ai", false);
         const html = run("/usage")!.html;
-        expect(html).toContain("openrouter: 7/50");
-        expect(html).toContain("workers-ai: 2");
+        expect(html).toContain("openrouter — 7/50");
+        expect(html).toContain("workers-ai — 2");
         expect(html).toContain("1 gagal");
       });
     });
