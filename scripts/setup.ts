@@ -160,6 +160,11 @@ function printChecklist(): void {
       step("2.", "Create a bot with " + paint(c.bold, "@BotFather") + " on Telegram and copy its token."),
       step("3.", "From the owner's Telegram account, open your new bot and press " + paint(c.bold, "Start") + "."),
       step("4.", "Find numeric user IDs by messaging " + paint(c.bold, "@userinfobot") + "."),
+      step(
+        "5.",
+        "Have any provider keys ready (OpenRouter, Gemini, Groq, NVIDIA) — " +
+          paint(c.dim, "optional; press Enter to skip."),
+      ),
     ].join("\n"),
   );
   console.log(paint(c.yellow, `  └${rule}┘`));
@@ -168,8 +173,15 @@ function printChecklist(): void {
 
 async function main(): Promise<void> {
   printBanner();
+  printChecklist();
 
   const rl = createInterface({ input: stdin, output: stdout });
+
+  const botToken = await rl.question(`${paint(c.brand, "?")} Bot token from @BotFather: `);
+  const ownerId = await rl.question(`${paint(c.brand, "?")} Owner's Telegram user ID: `);
+  const helperIds = await rl.question(
+    `${paint(c.brand, "?")} Helper user IDs, comma-separated ${paint(c.dim, "(Enter for none)")}: `,
+  );
 
   console.log(paint(c.bold, "Optional provider keys"));
   console.log(paint(c.dim, "  Press Enter to skip any — the free Workers AI models work without them."));
@@ -177,14 +189,6 @@ async function main(): Promise<void> {
   const geminiKey = await rl.question(`${paint(c.brand, "?")} Google AI Studio (Gemini) key: `);
   const groqKey = await rl.question(`${paint(c.brand, "?")} Groq key: `);
   const nvidiaKey = await rl.question(`${paint(c.brand, "?")} NVIDIA NIM key: `);
-
-  printChecklist();
-
-  const botToken = await rl.question(`${paint(c.brand, "?")} Bot token from @BotFather: `);
-  const ownerId = await rl.question(`${paint(c.brand, "?")} Owner's Telegram user ID: `);
-  const helperIds = await rl.question(
-    `${paint(c.brand, "?")} Helper user IDs, comma-separated ${paint(c.dim, "(Enter for none)")}: `,
-  );
 
   const pack = await select(rl, "Choose a pack", packOptions(), PACK_NAMES.indexOf(DEFAULT_PACK) + 1);
   const language = await select(
