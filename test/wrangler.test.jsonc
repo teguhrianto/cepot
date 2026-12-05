@@ -4,6 +4,7 @@
   "main": "../src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   "durable_objects": {
     "bindings": [{ "name": "CEPOT", "class_name": "CepotAgent" }]
   },
@@ -14,6 +15,7 @@
     "WEBHOOK_PATH_SECRET": "path-secret",
     "OWNER_TELEGRAM_ID": "111",
     "HELPER_TELEGRAM_IDS": "222",
-    "TELEGRAM_API_BASE": "http://telegram.invalid"
+    "TELEGRAM_API_BASE": "http://telegram.invalid",
+    "CEPOT_LANGUAGE": "id"
   }
 }

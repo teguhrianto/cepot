@@ -6,11 +6,13 @@ import type { CepotAgent } from "../src/agent/cepot-agent";
 import { COPY } from "../src/agent/copy";
 import { InteractionStore } from "../src/agent/interactions";
 import { MAX_STEPS, TurnRunner } from "../src/agent/runner";
+import { BrandStore } from "../src/brand/store";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
 import { ModelRouter } from "../src/models/router";
 import { parseModelSpec } from "../src/models/specs";
 import { UsageStore } from "../src/models/usage";
+import { loadPack } from "../src/packs/registry";
 import { BudgetExhaustedError, SubrequestBudget } from "../src/runtime/budget";
 import type { InlineButton, TelegramClient } from "../src/telegram/client";
 import { scriptedModel, type ScriptedStep } from "./helpers/fake-model";
@@ -54,6 +56,8 @@ function harness(state: DurableObjectState, script: ScriptedStep[], budget = new
   const memory = new MemoryStore(sql, () => NOW);
   const history = new HistoryStore(sql);
   const interactions = new InteractionStore(sql, () => NOW);
+  const brand = new BrandStore(sql, () => NOW);
+  const pack = loadPack("general");
   const { telegram, sent } = fakeTelegram();
   const roles = { chat: [SPEC], writing: [SPEC], background: [SPEC] };
   const router = new ModelRouter({ factory: () => model, roles, budget, usage: new UsageStore(sql, () => NOW) });
@@ -65,8 +69,11 @@ function harness(state: DurableObjectState, script: ScriptedStep[], budget = new
     memory,
     history,
     interactions,
+    brand,
+    pack,
     now: () => NOW,
     today: () => TODAY,
+    language: "id",
   });
   const row = (updateId: number) =>
     sql

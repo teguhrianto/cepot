@@ -4,8 +4,12 @@ import { describe, it, expect } from "vitest";
 import type { CepotAgent } from "../src/agent/cepot-agent";
 import { COPY } from "../src/agent/copy";
 import { buildContext, MEMORY_BLOCK_MAX_CHARS, RECENT_MESSAGES } from "../src/agent/context";
+import { BrandStore } from "../src/brand/store";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
+import { loadPack } from "../src/packs/registry";
+import type { Language } from "../src/language";
+import type { Pack } from "../src/packs/types";
 
 let n = 0;
 const stub = () => env.CEPOT.getByName(`context-test-${n++}`);
@@ -14,10 +18,27 @@ const CHAT = 100;
 const USER = 7;
 const TODAY = "2026-12-03";
 
-function withStores(fn: (s: { memory: MemoryStore; history: HistoryStore }, sql: SqlStorage) => void): Promise<void> {
+interface Stores {
+  memory: MemoryStore;
+  history: HistoryStore;
+  brand: BrandStore;
+  pack: Pack;
+  language: Language;
+}
+
+function withStores(fn: (s: Stores, sql: SqlStorage) => void): Promise<void> {
   return runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
     const sql = state.storage.sql;
-    fn({ memory: new MemoryStore(sql, () => NOW), history: new HistoryStore(sql) }, sql);
+    fn(
+      {
+        memory: new MemoryStore(sql, () => NOW),
+        history: new HistoryStore(sql),
+        brand: new BrandStore(sql, () => NOW),
+        pack: loadPack("general"),
+        language: "id",
+      },
+      sql,
+    );
   });
 }
 
@@ -35,12 +56,12 @@ function add(sql: SqlStorage, role: "user" | "assistant", text: string, chatId =
     .one().id;
 }
 
-const build = (s: { memory: MemoryStore; history: HistoryStore }, userText: string) =>
-  buildContext({ chatId: CHAT, fromId: USER, userText, today: TODAY }, s);
+const build = (s: Stores, userText: string) =>
+  buildContext({ chatId: CHAT, fromId: USER, userText, today: TODAY, language: "id" }, s);
 
-describe("COPY.systemPrompt", () => {
-  it("carries the persona rules and today's date", () => {
-    const p = COPY.systemPrompt(TODAY);
+describe("COPY.coreRules", () => {
+  it("carries the rules and today's date", () => {
+    const p = COPY.coreRules(TODAY);
     expect(p).toContain(TODAY);
     expect(p).toContain("Bahasa Indonesia");
     expect(p).toContain("ask_user");
@@ -54,21 +75,28 @@ describe("COPY.systemPrompt", () => {
     expect(p).toContain("VO:");
   });
 
-  it("is a general-purpose persona with no umroh wording", () => {
-    const p = COPY.systemPrompt(TODAY);
+  it("has no umroh wording", () => {
+    const p = COPY.coreRules(TODAY);
     expect(p).not.toMatch(/umroh/i);
     expect(p).not.toMatch(/konsultan|paket|pembayaran|jadwal/i);
-    expect(p).toMatch(/asisten pribadi/i);
   });
 });
 
 describe("buildContext", () => {
-  it("starts the system with the persona and omits empty sections", () =>
+  it("starts with the pack persona, then the core rules, and omits empty sections", () =>
     withStores((s) => {
       const { system } = build(s, "halo");
-      expect(system.startsWith(COPY.systemPrompt(TODAY))).toBe(true);
+      expect(system.startsWith(s.pack.system.trim())).toBe(true);
+      expect(system).toContain(COPY.coreRules(TODAY));
       expect(system).not.toContain("Fakta yang diingat:");
       expect(system).not.toContain("Ringkasan percakapan sebelumnya:");
+    }));
+
+  it("builds a general-pack prompt with core rules and no umroh wording", () =>
+    withStores((s) => {
+      const { system } = build(s, "halo");
+      expect(system).toContain(COPY.coreRules(TODAY));
+      expect(system).not.toMatch(/umroh/i);
     }));
 
   it("includes a matching memory by #id and leaves out a non-matching one", () =>
@@ -223,7 +251,7 @@ describe("buildContext", () => {
       add(sql, "user", "pesan 103", CHAT, 103); // stored first, deferred before it started
       add(sql, "assistant", "jawab 102", CHAT, 102); // turn 102 then continued and replied
       const { messages } = buildContext(
-        { chatId: CHAT, fromId: USER, userText: "pesan 103", today: TODAY, excludeUpdateId: 103 },
+        { chatId: CHAT, fromId: USER, userText: "pesan 103", today: TODAY, language: "id", excludeUpdateId: 103 },
         s,
       );
       expect(messages.map((m) => [m.role, m.content])).toEqual([

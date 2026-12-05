@@ -3,7 +3,10 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 import type { CepotAgent, ContinuePayload } from "../src/agent/cepot-agent";
 import { COPY } from "../src/agent/copy";
+import { BrandStore } from "../src/brand/store";
 import { MIGRATIONS, runMigrations } from "../src/db/migrations";
+import { MemoryStore } from "../src/memory/store";
+import { loadPack } from "../src/packs/registry";
 import { TelegramApiError } from "../src/telegram/client";
 import type { ParsedUpdate } from "../src/telegram/types";
 import { count, fakeTelegram, NOW, OWNER, received, textUpdate, useFakes, type Sent } from "./helpers/agent";
@@ -19,8 +22,8 @@ const LONG_REPLY = "A".repeat(3000) + "\n" + "B".repeat(3000);
 describe("migrations", () => {
   it("are idempotent and create processed_updates", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage)).toBe(3);
-      expect(runMigrations(state.storage)).toBe(3);
+      expect(runMigrations(state.storage)).toBe(4);
+      expect(runMigrations(state.storage)).toBe(4);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates")).toBe(0);
     });
   });
@@ -211,6 +214,124 @@ describe("CepotAgent", () => {
       await agent.cleanup();
       expect(sql.exec<{ update_id: number }>("SELECT update_id FROM turn_runs ORDER BY update_id").toArray().map((r) => r.update_id)).toEqual([3, 4, 5, 6]);
       expect(sql.exec<{ id: number }>("SELECT id FROM pending_interactions ORDER BY id").toArray().map((r) => r.id)).toEqual([2, 3]);
+    });
+  });
+
+  describe("onboarding", () => {
+    const pack = loadPack("general");
+
+    it("/start replies with question 1 and makes no model call", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const { sent, calls } = useFakes(agent, state, { model: [] });
+        received(state, 30);
+        await agent.handleTurn(textUpdate(30, "/start"));
+        expect(calls()).toBe(0);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]!.html).toContain(pack.onboarding.questions[0]!.prompt);
+        expect(count(state, "SELECT COUNT(*) AS n FROM settings WHERE key = 'onboarding'")).toBe(1);
+      });
+    });
+
+    it("feeds the next answer as question 2, still with no model call", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const { sent, calls } = useFakes(agent, state, { model: [] });
+        received(state, 31);
+        await agent.handleTurn(textUpdate(31, "/start"));
+        received(state, 32);
+        await agent.handleTurn(textUpdate(32, "aku konsultan"));
+        expect(calls()).toBe(0);
+        expect(sent).toHaveLength(2);
+        expect(sent[1]!.html).toContain(pack.onboarding.questions[1]!.prompt);
+      });
+    });
+
+    it("finishes after the last answer, then the next text reaches the model with the brand", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const { model, calls } = useFakes(agent, state, { model: [{ text: "Halo!" }] });
+        let id = 40;
+        received(state, id);
+        await agent.handleTurn(textUpdate(id++, "/start"));
+        for (const q of pack.onboarding.questions) {
+          received(state, id);
+          await agent.handleTurn(textUpdate(id++, `jawaban ${q.key}`));
+        }
+        expect(count(state, "SELECT COUNT(*) AS n FROM settings WHERE key = 'onboarding'")).toBe(0);
+
+        const before = calls();
+        received(state, id);
+        await agent.handleTurn(textUpdate(id, "halo lagi"));
+        expect(calls()).toBe(before + 1);
+        const prompt = JSON.stringify(model.doGenerateCalls.at(-1)!.prompt);
+        expect(prompt).toContain("Profil brand:");
+        expect(prompt).toContain("jawaban story");
+      });
+    });
+
+    it("answers a command mid-onboarding without advancing the state", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const { sent, calls } = useFakes(agent, state, { model: [] });
+        received(state, 50);
+        await agent.handleTurn(textUpdate(50, "/start"));
+        received(state, 51);
+        await agent.handleTurn(textUpdate(51, "/help"));
+        expect(calls()).toBe(0);
+        expect(sent.at(-1)!.html).toContain("/memory");
+        const row = state.storage.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'onboarding'").toArray()[0]!;
+        expect(JSON.parse(row.value).step).toBe(0);
+      });
+    });
+  });
+
+  describe("syncPack", () => {
+    const storedPack = (state: DurableObjectState) =>
+      state.storage.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'pack'").toArray()[0]?.value;
+
+    it("switches packs: clears history and summaries, keeps memory and brand, and only clears on a real change", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        useFakes(agent, state);
+        const sql = state.storage.sql;
+        const addMsg = (chatId: number, text: string) =>
+          sql.exec(
+            "INSERT INTO messages (chat_id, role, text, html, update_id, created_at) VALUES (?, 'user', ?, NULL, NULL, ?)",
+            chatId,
+            text,
+            NOW,
+          );
+
+        // A fresh agent adopted the configured pack without clearing.
+        expect(storedPack(state)).toBe("general");
+
+        addMsg(1, "pesan lama");
+        addMsg(2, "chat lain");
+        sql.exec("INSERT INTO summaries (chat_id, text, through_message_id, updated_at) VALUES (1, 'ringkasan', 1, ?)", NOW);
+        new MemoryStore(sql, () => NOW).remember("workspace", "fact", "ingat aku");
+        new BrandStore(sql, () => NOW).update({ story: "cerita lama" });
+
+        agent.syncPack("umroh-consultant");
+        expect(storedPack(state)).toBe("umroh-consultant");
+        expect(count(state, "SELECT COUNT(*) AS n FROM messages")).toBe(0);
+        expect(count(state, "SELECT COUNT(*) AS n FROM summaries")).toBe(0);
+        expect(count(state, "SELECT COUNT(*) AS n FROM memories")).toBe(1);
+        expect(new BrandStore(sql, () => NOW).get().story).toBe("cerita lama");
+
+        // Re-selecting the same pack is a no-op: newly added history survives.
+        addMsg(2, "pesan baru");
+        agent.syncPack("umroh-consultant");
+        expect(count(state, "SELECT COUNT(*) AS n FROM messages")).toBe(1);
+      });
+    });
+
+    it("does not clear history when the pack is unchanged", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        useFakes(agent, state);
+        const sql = state.storage.sql;
+        sql.exec(
+          "INSERT INTO messages (chat_id, role, text, html, update_id, created_at) VALUES (1, 'user', 'tetap', NULL, NULL, ?)",
+          NOW,
+        );
+        agent.syncPack("general");
+        expect(count(state, "SELECT COUNT(*) AS n FROM messages")).toBe(1);
+      });
     });
   });
 });

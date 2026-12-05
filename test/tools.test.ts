@@ -4,8 +4,10 @@ import { describe, it, expect } from "vitest";
 import type { z } from "zod";
 import type { CepotAgent } from "../src/agent/cepot-agent";
 import { buildTools, PAUSING_TOOLS } from "../src/agent/tools";
+import { BrandStore } from "../src/brand/store";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
+import { loadPack } from "../src/packs/registry";
 
 let n = 0;
 const stub = () => env.CEPOT.getByName(`tools-test-${n++}`);
@@ -20,7 +22,9 @@ function withTools(fn: (tools: Tools, memory: MemoryStore, sql: SqlStorage) => P
     const sql = state.storage.sql;
     const memory = new MemoryStore(sql, () => NOW);
     const history = new HistoryStore(sql);
-    await fn(buildTools({ chatId: CHAT, fromId: USER, memory, history, updateId }), memory, sql);
+    const brand = new BrandStore(sql, () => NOW);
+    const pack = loadPack("umroh-consultant");
+    await fn(buildTools({ chatId: CHAT, fromId: USER, memory, history, updateId, pack, brand }), memory, sql);
   });
 }
 
@@ -34,10 +38,20 @@ async function run(tools: Tools, name: string, input: unknown): Promise<unknown>
 const schemaOf = (tools: Tools, name: string) => tools[name]!.inputSchema as unknown as z.ZodType;
 
 describe("tools", () => {
-  it("exposes the six tools and marks the pausing ones", () =>
+  it("exposes the nine tools and marks the pausing ones", () =>
     withTools(async (tools) => {
       expect(Object.keys(tools).sort()).toEqual(
-        ["ask_user", "forget", "remember", "search_history", "search_memory", "update_memory"].sort(),
+        [
+          "ask_user",
+          "forget",
+          "get_brand_profile",
+          "remember",
+          "search_history",
+          "search_memory",
+          "update_brand_profile",
+          "update_memory",
+          "use_skill",
+        ].sort(),
       );
       expect([...PAUSING_TOOLS].sort()).toEqual(["ask_user", "forget"]);
     }));
@@ -46,7 +60,15 @@ describe("tools", () => {
     withTools(async (tools) => {
       expect(tools.forget!.execute).toBeUndefined();
       expect(tools.ask_user!.execute).toBeUndefined();
-      for (const name of ["remember", "update_memory", "search_memory", "search_history"]) {
+      for (const name of [
+        "remember",
+        "update_memory",
+        "search_memory",
+        "search_history",
+        "use_skill",
+        "get_brand_profile",
+        "update_brand_profile",
+      ]) {
         expect(typeof tools[name]!.execute).toBe("function");
       }
     }));
@@ -186,5 +208,35 @@ describe("tools", () => {
   it("forget accepts a string id", () =>
     withTools(async (tools) => {
       expect(schemaOf(tools, "forget").safeParse({ id: "12" })).toMatchObject({ success: true, data: { id: 12 } });
+    }));
+
+  it("use_skill trims and lowercases the name and returns the skill body", () =>
+    withTools(async (tools) => {
+      const res = (await run(tools, "use_skill", { name: "  Content-Ideas " })) as { name: string; instructions: string };
+      expect(res.name).toBe("content-ideas");
+      expect(res.instructions).toContain("## Tujuan");
+    }));
+
+  it("use_skill on an unknown name lists the available skills", () =>
+    withTools(async (tools) => {
+      const res = (await run(tools, "use_skill", { name: "nope" })) as { ok: boolean; error: string; skills: string[] };
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("content-ideas");
+      expect(res.skills).toContain("content-ideas");
+    }));
+
+  it("update_brand_profile returns the changed patch and persists; get_brand_profile reads it", () =>
+    withTools(async (tools) => {
+      const res = (await run(tools, "update_brand_profile", { story: "S", audience: "A" })) as {
+        ok: boolean;
+        changed: Record<string, string>;
+        profile: { story: string; audience: string };
+      };
+      expect(res.ok).toBe(true);
+      expect(res.changed).toEqual({ story: "S", audience: "A" });
+      expect(res.profile).toMatchObject({ story: "S", audience: "A" });
+
+      const got = (await run(tools, "get_brand_profile", {})) as { profile: { story: string; audience: string } };
+      expect(got.profile).toMatchObject({ story: "S", audience: "A" });
     }));
 });

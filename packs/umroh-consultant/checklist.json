@@ -1,0 +1,37 @@
+[
+  {
+    "key": "passport",
+    "label": "Paspor",
+    "note": "Masa berlaku minimal 8 bulan saat keberangkatan; periksa ejaan nama dan nomor paspor."
+  },
+  {
+    "key": "passport-photo",
+    "label": "Foto paspor",
+    "note": "Latar putih, ukuran sesuai permintaan agen, tampak depan tanpa kacamata."
+  },
+  {
+    "key": "ktp",
+    "label": "KTP",
+    "note": "Salinan yang jelas; nama dan tanggal lahir cocok dengan paspor."
+  },
+  {
+    "key": "kk",
+    "label": "Kartu Keluarga",
+    "note": "Dibutuhkan untuk jamaah yang membawa mahram atau anak."
+  },
+  {
+    "key": "meningitis-vaccine",
+    "label": "Vaksin meningitis",
+    "note": "Bukti vaksin meningitis yang masih berlaku sesuai ketentuan Saudi."
+  },
+  {
+    "key": "mahram-documents",
+    "label": "Dokumen mahram",
+    "note": "Akta lahir atau dokumen hubungan mahram bila jamaah perempuan berangkat tanpa mahram."
+  },
+  {
+    "key": "departure-details",
+    "label": "Detail keberangkatan",
+    "note": "Salin jadwal penerbangan, titik kumpul, dan kontak darurat setelah tiket diterbitkan."
+  }
+]

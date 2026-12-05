@@ -5,8 +5,10 @@ import type { CepotAgent } from "../src/agent/cepot-agent";
 import { DEFER_SECONDS } from "../src/agent/cepot-agent";
 import { buildContext } from "../src/agent/context";
 import { cleanSummary, summarizeChat, SUMMARY_KEEP, SUMMARY_MAX_CHARS, SUMMARY_TRIGGER, TRANSCRIPT_END, TRANSCRIPT_START } from "../src/agent/summarizer";
+import { BrandStore } from "../src/brand/store";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
+import { loadPack } from "../src/packs/registry";
 import { BudgetExhaustedError } from "../src/runtime/budget";
 import { count, NOW, useFakes } from "./helpers/agent";
 import { scriptedModel } from "./helpers/fake-model";
@@ -51,8 +53,14 @@ describe("summarizeChat", () => {
       expect(prompt).toContain("Ringkas dalam bahasa Indonesia, maksimal 150 kata, simpan fakta penting");
 
       const ctx = buildContext(
-        { chatId: CHAT, fromId: 1, userText: "baru", today: "2026-12-03" },
-        { memory: new MemoryStore(state.storage.sql, () => NOW), history },
+        { chatId: CHAT, fromId: 1, userText: "baru", today: "2026-12-03", language: "id" },
+        {
+          memory: new MemoryStore(state.storage.sql, () => NOW),
+          history,
+          brand: new BrandStore(state.storage.sql, () => NOW),
+          pack: loadPack("general"),
+          language: "id",
+        },
       );
       expect(ctx.system).toContain("Ringkasan: Bu Ani tanya paket.");
       const body = ctx.messages.map((m) => String(m.content)).join("\n");

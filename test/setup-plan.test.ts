@@ -26,9 +26,11 @@ let counter = 0;
 const randomToken = () => `rand-${counter++}`;
 
 describe("buildSetupPlan", () => {
-  it("builds the five secrets and the webhook path", () => {
+  it("builds the secrets and the webhook path", () => {
     const plan = buildSetupPlan({ botToken: TOKEN, ownerId: "111", helperIds: " 222 , 333" }, randomToken);
     expect(Object.keys(plan.secrets).sort()).toEqual([
+      "CEPOT_LANGUAGE",
+      "CEPOT_PACK",
       "HELPER_TELEGRAM_IDS",
       "OWNER_TELEGRAM_ID",
       "TELEGRAM_BOT_TOKEN",
@@ -84,5 +86,32 @@ describe("buildSetupPlan", () => {
     }
     expect(message).toMatch(/OpenRouter/);
     expect(message).not.toContain("abc-secret");
+  });
+
+  it("defaults the pack to general and the language to en", () => {
+    const plan = buildSetupPlan({ botToken: TOKEN, ownerId: "111", helperIds: "" }, randomToken);
+    expect(plan.secrets.CEPOT_PACK).toBe("general");
+    expect(plan.secrets.CEPOT_LANGUAGE).toBe("en");
+  });
+
+  it("accepts the umroh-consultant pack and the Indonesian language", () => {
+    const plan = buildSetupPlan(
+      { botToken: TOKEN, ownerId: "111", helperIds: "", pack: "umroh-consultant", language: "id" },
+      randomToken,
+    );
+    expect(plan.secrets.CEPOT_PACK).toBe("umroh-consultant");
+    expect(plan.secrets.CEPOT_LANGUAGE).toBe("id");
+  });
+
+  it("rejects an unknown pack, listing the choices", () => {
+    expect(() =>
+      buildSetupPlan({ botToken: TOKEN, ownerId: "111", helperIds: "", pack: "nope" }, randomToken),
+    ).toThrow(/general, umroh-consultant/);
+  });
+
+  it("rejects an unknown language, listing the choices", () => {
+    expect(() =>
+      buildSetupPlan({ botToken: TOKEN, ownerId: "111", helperIds: "", language: "fr" }, randomToken),
+    ).toThrow(/en, id/);
   });
 });

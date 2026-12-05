@@ -1,9 +1,16 @@
+import { DEFAULT_PACK, isPackName, PACK_NAMES } from "../src/packs/names";
+import { DEFAULT_LANGUAGE, isLanguage, LANGUAGES } from "../src/language";
+
 export interface SetupAnswers {
   botToken: string;
   ownerId: string;
   helperIds: string;
   /** Optional. Workers AI works without it. */
   openRouterKey?: string;
+  /** Optional. Defaults to "general". */
+  pack?: string;
+  /** Optional. Defaults to "en". */
+  language?: string;
 }
 
 export interface SetupPlan {
@@ -58,6 +65,18 @@ export function buildSetupPlan(answers: SetupAnswers, randomToken: () => string)
     throw new Error("That OpenRouter key doesn't look right. It should start with sk-or- (leave it blank to skip).");
   }
 
+  const packAnswer = answers.pack?.trim() ?? "";
+  const pack = packAnswer === "" ? DEFAULT_PACK : packAnswer;
+  if (!isPackName(pack)) {
+    throw new Error(`Unknown pack "${pack}". Choose one of: ${PACK_NAMES.join(", ")}.`);
+  }
+
+  const languageAnswer = answers.language?.trim() ?? "";
+  const language = languageAnswer === "" ? DEFAULT_LANGUAGE : languageAnswer;
+  if (!isLanguage(language)) {
+    throw new Error(`Unknown language "${language}". Choose one of: ${LANGUAGES.join(", ")}.`);
+  }
+
   const webhookPathSecret = randomToken();
   return {
     secrets: {
@@ -66,6 +85,8 @@ export function buildSetupPlan(answers: SetupAnswers, randomToken: () => string)
       WEBHOOK_PATH_SECRET: webhookPathSecret,
       OWNER_TELEGRAM_ID: ownerId,
       HELPER_TELEGRAM_IDS: helpers.join(","),
+      CEPOT_PACK: pack,
+      CEPOT_LANGUAGE: language,
       ...(openRouterKey !== "" ? { OPENROUTER_API_KEY: openRouterKey } : {}),
     },
     webhookPath: `/telegram/${webhookPathSecret}`,

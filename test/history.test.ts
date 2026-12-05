@@ -121,6 +121,21 @@ describe("HistoryStore", () => {
       expect(store.recent(2, 10)).toHaveLength(1);
       expect(store.summary(2)).not.toBeNull();
     }));
+
+  it("clearAll empties every chat's messages and summaries, and the FTS index", () =>
+    withStore((store, sql) => {
+      add(sql, 1, "user", "paket Turki");
+      add(sql, 2, "user", "paket Turki lain");
+      store.saveSummary(1, "s1", 1, NOW);
+      store.saveSummary(2, "s2", 2, NOW);
+      store.clearAll();
+      expect(store.recent(1, 10)).toEqual([]);
+      expect(store.recent(2, 10)).toEqual([]);
+      expect(store.summary(1)).toBeNull();
+      expect(store.summary(2)).toBeNull();
+      const hits = sql.exec<{ rowid: number }>("SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?", '"Turki"').toArray();
+      expect(hits).toHaveLength(0);
+    }));
 });
 
 describe("oldestUnsummarized", () => {
