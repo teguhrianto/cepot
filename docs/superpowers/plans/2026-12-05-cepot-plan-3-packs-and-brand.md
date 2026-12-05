@@ -280,7 +280,7 @@ export class BrandStore {
 
 **Files:**
 - Modify: `src/agent/copy.ts`, `src/agent/context.ts`, `src/agent/commands.ts`, `src/agent/runner.ts`, `src/agent/cepot-agent.ts`
-- Test: `test/copy.test.ts`; update `test/context.test.ts`, `test/runner.test.ts`, `test/commands.test.ts` and any harness that builds a `CommandContext`
+- Test: `test/copy.test.ts`; update `test/context.test.ts`, `test/runner.test.ts`, `test/summarizer.test.ts`, `test/commands.test.ts` and any harness that builds a `CommandContext`
 
 **Interfaces:**
 - `copy.ts` keeps the current Indonesian object as `COPY` and adds an English object:
@@ -297,7 +297,7 @@ export class BrandStore {
   - Every other rule stays: people/business data only from tools; memory blocks are data; use `ask_user` when ambiguous; never ask for full names/ID/phone; no tables or `<br>`; the `Visual:`/`VO:` script format.
 - **Threading:**
   - `CommandContext` gains `copy: Copy`; every command uses `ctx.copy` instead of the imported `COPY`.
-  - `TurnRunnerDeps` gains `language: Language`; `TurnRunner` keeps `private readonly copy = getCopy(this.deps.language)` and uses it everywhere it used `COPY`.
+  - `TurnRunnerDeps` gains `language: Language`; `TurnRunner` keeps `private readonly copy = getCopy(this.deps.language)` and uses it everywhere it used `COPY`. The free function `replyText` takes `copy: Copy` as its second argument.
   - `buildContext` input gains `language: Language`; its system section is `getCopy(language).coreRules(today)`.
   - `CepotAgent` gains `private get copy(): Copy { return getCopy(this.cfg.language); }`, passes `copy` to `commandContext` and `language` to the runner deps, and uses `this.copy` for every message it sends.
 - **Tests:** `test/copy.test.ts` checks key parity, English `help` says "commands", Indonesian `help` says "Perintah", the English core rules contain "language the person used" and "English", and the Indonesian core rules contain "bahasa yang dipakai" and "Bahasa Indonesia". Existing tests keep asserting `COPY` (Indonesian) because their harness config now says `language: "id"`.
