@@ -78,7 +78,8 @@ export const COPY = {
   usageModelLine: (provider: string, model: string, calls: number, tokens: number) =>
     `&nbsp;&nbsp;${escapeHtml(provider)}/${escapeHtml(model)}: ${calls} panggilan, ${tokens} token`,
   modelHeader: "🤖 Model per peran:",
-  modelRoleLine: (role: string, specs: string[]) => `<b>${role}</b>: ${specs.map(escapeHtml).join(", ")}`,
+  modelRoleLine: (role: string, specs: string[]) =>
+    `\n<b>${role}</b>\n${specs.map((spec, i) => `  ${i + 1}. ${escapeHtml(spec)}`).join("\n")}`,
   modelDropped: (specs: string[]) => `Dilewati karena berbayar (ALLOW_PAID_MODELS belum aktif): ${specs.map(escapeHtml).join(", ")}`,
   modelUsage:
     "Cara pakai: /model &lt;chat|writing|background&gt; &lt;provider/model&gt;[, &lt;provider/model&gt;…]\n" +
@@ -206,7 +207,8 @@ export const COPY_EN: Copy = {
   usageModelLine: (provider: string, model: string, calls: number, tokens: number) =>
     `&nbsp;&nbsp;${escapeHtml(provider)}/${escapeHtml(model)}: ${calls} calls, ${tokens} tokens`,
   modelHeader: "🤖 Model per role:",
-  modelRoleLine: (role: string, specs: string[]) => `<b>${role}</b>: ${specs.map(escapeHtml).join(", ")}`,
+  modelRoleLine: (role: string, specs: string[]) =>
+    `\n<b>${role}</b>\n${specs.map((spec, i) => `  ${i + 1}. ${escapeHtml(spec)}`).join("\n")}`,
   modelDropped: (specs: string[]) => `Skipped because paid (ALLOW_PAID_MODELS is off): ${specs.map(escapeHtml).join(", ")}`,
   modelUsage:
     "Usage: /model &lt;chat|writing|background&gt; &lt;provider/model&gt;[, &lt;provider/model&gt;…]\n" +
