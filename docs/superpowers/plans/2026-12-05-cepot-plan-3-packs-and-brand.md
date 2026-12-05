@@ -211,7 +211,7 @@ Add `"resolveJsonModule": true` to `tsconfig.json` compiler options. Write the g
   export const DEFAULT_LANGUAGE: Language = "en";
   export function isLanguage(value: string): value is Language;
   ```
-- `CepotConfig` gains `pack: PackName` and `language: Language`. `src/config.ts` imports `isPackName`/`DEFAULT_PACK` from `../packs/names` (never from `registry.ts`, which loads Markdown) and `isLanguage`/`DEFAULT_LANGUAGE` from `./language`.
+- `CepotConfig` gains `pack: PackName` and `language: Language`. `src/config.ts` imports `isPackName`/`DEFAULT_PACK` from `./packs/names` (never from `registry.ts`, which loads Markdown) and `isLanguage`/`DEFAULT_LANGUAGE` from `./language`.
 - `parseConfig` reads `CEPOT_PACK`; absent → `"general"`; an unknown value throws `ConfigError` with `variable === "CEPOT_PACK"`. It reads `CEPOT_LANGUAGE`; absent → `"en"`; an unknown value throws `ConfigError` with `variable === "CEPOT_LANGUAGE"`.
 - `SetupAnswers` gains `pack?: string` and `language?: string`; `buildSetupPlan` validates them with `isPackName` / `isLanguage` from `../src/packs/names` and `../src/language`, and always includes `CEPOT_PACK` (default `"general"`) and `CEPOT_LANGUAGE` (default `"en"`) in `secrets`. An invalid value throws an Error listing the available choices.
 - `setup.ts` asks: `Pack (general / umroh-consultant, Enter for general): ` and `Language (en / id, Enter for en): `.
