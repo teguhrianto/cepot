@@ -46,7 +46,7 @@ async function withCtx(
     const usage = new UsageStore(sql, () => NOW);
     const run = (text: string, who: "owner" | "helper" = "owner", config: CepotConfig = baseConfig) => {
       const fromId = who === "owner" ? OWNER : HELPER;
-      return handleCommand(text, { chatId: fromId, fromId, isOwner: who === "owner", memory, history, usage, settings: sql, config });
+      return handleCommand(text, { chatId: fromId, fromId, isOwner: who === "owner", memory, history, usage, settings: sql, config, copy: COPY });
     };
     await fn(run, { memory, history, usage, sql });
   });

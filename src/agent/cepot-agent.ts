@@ -12,7 +12,7 @@ import { toTelegramHtml } from "../telegram/markdown";
 import type { ParsedUpdate } from "../telegram/types";
 import { notFound } from "./tools";
 import { handleCommand, type CommandContext, type CommandResult } from "./commands";
-import { COPY } from "./copy";
+import { getCopy, type Copy } from "./copy";
 import { createDeps, type AgentDeps } from "./deps";
 import { InteractionStore, type Interaction } from "./interactions";
 import { TURN_START_RESERVE, TurnRunner, type RunOutcome } from "./runner";
@@ -94,6 +94,10 @@ export class CepotAgent extends Agent<Env> {
     return (this.config ??= parseConfig(this.env as unknown as Record<string, unknown>));
   }
 
+  private get copy(): Copy {
+    return getCopy(this.cfg.language);
+  }
+
   /**
    * Overlapping alarm invocations share this isolate and its budget, so only the first of several
    * concurrent alarms resets it; a later one would wipe the spend of work still running. `finally`
@@ -148,7 +152,7 @@ export class CepotAgent extends Agent<Env> {
         await this.orLater(
           updateId,
           async () => {
-            await this.sendTracked(update, COPY.unsupported);
+            await this.sendTracked(update, this.copy.unsupported);
             this.markReplied(updateId);
           },
           (seconds) => this.schedule(seconds, "handleTurn", update),
@@ -190,8 +194,8 @@ export class CepotAgent extends Agent<Env> {
       // Resolved by a press (this one before a retry, or an earlier tap): a double tap says nothing more.
       if (i?.resolution?.startsWith("press:")) return;
       const choice = i && i.resolvedAt === null ? this.validate(i, parsed, update) : null;
-      if (!i || !choice) return this.replyToPress(update, COPY.buttonStale);
-      if (update.fromId !== i.fromId) return this.replyToPress(update, COPY.buttonNotYours);
+      if (!i || !choice) return this.replyToPress(update, this.copy.buttonStale);
+      if (update.fromId !== i.fromId) return this.replyToPress(update, this.copy.buttonNotYours);
 
       if (!this.interactions.resolve(i.id, `press:${update.updateId}:${parsed.arg}`)) return;
       const done = this.act(i, choice);
@@ -274,19 +278,19 @@ export class CepotAgent extends Agent<Env> {
   private act(i: Interaction, c: Choice): { html: string; output: unknown } {
     switch (c.type) {
       case "answer":
-        return { html: COPY.chosen(c.question, c.option), output: c.option };
+        return { html: this.copy.chosen(c.question, c.option), output: c.option };
       case "reset":
-        if (!c.approve) return { html: COPY.cancelled, output: DECLINED };
+        if (!c.approve) return { html: this.copy.cancelled, output: DECLINED };
         this.history.clear(i.chatId);
-        return { html: COPY.resetDone, output: { ok: true } };
+        return { html: this.copy.resetDone, output: { ok: true } };
       case "forget": {
-        if (!c.approve) return { html: COPY.cancelled, output: DECLINED };
+        if (!c.approve) return { html: this.copy.cancelled, output: DECLINED };
         // Ruling G again: the memory may have changed since the approval was shown.
         const memory = this.memory.get(c.id);
         if (!memory || (memory.scope !== "workspace" && memory.scope !== `user:${i.fromId}`) || !this.memory.forget(c.id)) {
-          return { html: COPY.memoryNotFound(c.id), output: notFound(c.id) };
+          return { html: this.copy.memoryNotFound(c.id), output: notFound(c.id) };
         }
-        return { html: COPY.forgotten(memory.text), output: { ok: true } };
+        return { html: this.copy.forgotten(memory.text), output: { ok: true } };
       }
     }
   }
@@ -402,7 +406,7 @@ export class CepotAgent extends Agent<Env> {
         return this.defer({ updateId: ctx.updateId, chatId: ctx.chatId, fromId: ctx.fromId });
       case "failed": {
         console.error(`cepot: update ${ctx.updateId} answered with a failure message [${outcome.errorCode}]`);
-        const html = outcome.allQuota ? COPY.quotaExhausted(outcome.errorCode) : COPY.modelsBusy(outcome.errorCode);
+        const html = outcome.allQuota ? this.copy.quotaExhausted(outcome.errorCode) : this.copy.modelsBusy(outcome.errorCode);
         await this.sendTracked(ctx, html);
         this.markReplied(ctx.updateId);
         return;
@@ -426,11 +430,11 @@ export class CepotAgent extends Agent<Env> {
     if (result.interaction) {
       const interaction = this.interactions.create(result.interaction);
       interactionId = interaction.id;
-      const approve = isResetChat(result.interaction.payload) ? COPY.approveReset : COPY.approveForget;
+      const approve = isResetChat(result.interaction.payload) ? this.copy.approveReset : this.copy.approveForget;
       buttons = [
         [
           { text: approve, data: `ap:${interaction.id}:y` },
-          { text: COPY.cancel, data: `ap:${interaction.id}:n` },
+          { text: this.copy.cancel, data: `ap:${interaction.id}:n` },
         ],
       ];
     }
@@ -450,7 +454,7 @@ export class CepotAgent extends Agent<Env> {
       .toArray()[0];
     if (stored?.html != null) return stored.html;
     let html = toTelegramHtml(markdown);
-    if (this.usage.shouldWarnOpenRouter(this.cfg.openRouterDailyCap)) html += `\n\n${COPY.quotaWarning}`;
+    if (this.usage.shouldWarnOpenRouter(this.cfg.openRouterDailyCap)) html += `\n\n${this.copy.quotaWarning}`;
     this.storeMessage(ctx.chatId, "assistant", markdown, ctx.updateId, html);
     return html;
   }
@@ -546,6 +550,7 @@ export class CepotAgent extends Agent<Env> {
       now: () => this.d.now(),
       // The person's calendar day, in WIB.
       today: () => new Date(this.d.now() + WIB_OFFSET_MS).toISOString().slice(0, 10),
+      language: this.cfg.language,
     });
   }
 
@@ -559,6 +564,7 @@ export class CepotAgent extends Agent<Env> {
       usage: this.usage,
       settings: this.ctx.storage.sql,
       config: this.cfg,
+      copy: this.copy,
     };
   }
 

@@ -8,13 +8,14 @@ import type {
 } from "ai";
 import { z } from "zod";
 import type { HistoryStore } from "../history/store";
+import type { Language } from "../language";
 import type { MemoryStore } from "../memory/store";
 import { AllModelsFailedError, findBudgetExhausted } from "../models/errors";
 import type { GenerateResult, ModelRouter } from "../models/router";
 import type { SubrequestBudget } from "../runtime/budget";
 import type { InlineButton, TelegramClient } from "../telegram/client";
 import { buildContext } from "./context";
-import { COPY } from "./copy";
+import { getCopy, type Copy } from "./copy";
 import type { Interaction, InteractionStore } from "./interactions";
 import { buildTools, notFound, PAUSING_TOOLS } from "./tools";
 
@@ -42,6 +43,8 @@ export interface TurnRunnerDeps {
   now: () => number;
   /** Today's date as YYYY-MM-DD, for the system prompt. */
   today: () => string;
+  /** The language of the bot's own messages. */
+  language: Language;
 }
 
 type RunStatus = "running" | "waiting" | "deferred" | "done" | "failed";
@@ -109,7 +112,11 @@ const forgetInput = z.object({ id: z.coerce.number().int().positive() });
  * The runner never schedules anything: on `deferred` the caller re-runs the turn with `resume`.
  */
 export class TurnRunner {
-  constructor(private readonly deps: TurnRunnerDeps) {}
+  private readonly copy: Copy;
+
+  constructor(private readonly deps: TurnRunnerDeps) {
+    this.copy = getCopy(this.deps.language);
+  }
 
   /** Starts the turn for an update. For an update that already has a run, continues that run instead. */
   async start(u: { updateId: number; chatId: number; fromId: number; text: string }): Promise<RunOutcome> {
@@ -117,7 +124,14 @@ export class TurnRunner {
     if (existing) return this.proceed(existing);
 
     const { messages } = buildContext(
-      { chatId: u.chatId, fromId: u.fromId, userText: u.text, today: this.deps.today(), excludeUpdateId: u.updateId },
+      {
+        chatId: u.chatId,
+        fromId: u.fromId,
+        userText: u.text,
+        today: this.deps.today(),
+        language: this.deps.language,
+        excludeUpdateId: u.updateId,
+      },
       this.deps,
     );
     const run: Run = {
@@ -160,7 +174,7 @@ export class TurnRunner {
   }
 
   private proceed(run: Run): Promise<RunOutcome> {
-    if (run.status === "done") return Promise.resolve({ kind: "reply", markdown: replyText(run) });
+    if (run.status === "done") return Promise.resolve({ kind: "reply", markdown: replyText(run, this.copy) });
     if (run.status === "failed") {
       return Promise.resolve({ kind: "failed", errorCode: run.errorCode ?? newErrorCode(), allQuota: run.allQuota });
     }
@@ -232,7 +246,7 @@ export class TurnRunner {
           call,
           kind: "question",
           payload: { tool: "ask_user", input: { question, options } },
-          html: COPY.question(question),
+          html: this.copy.question(question),
           buttons: (id) => options.map((text, index) => [{ text, data: `q:${id}:${index}` }]),
         };
       }
@@ -249,11 +263,11 @@ export class TurnRunner {
           call,
           kind: "approval",
           payload: { tool: "forget", input: { id }, memoryText: memory.text },
-          html: COPY.confirmForget(id, memory.text),
+          html: this.copy.confirmForget(id, memory.text),
           buttons: (iid) => [
             [
-              { text: COPY.approveForget, data: `ap:${iid}:y` },
-              { text: COPY.cancel, data: `ap:${iid}:n` },
+              { text: this.copy.approveForget, data: `ap:${iid}:y` },
+              { text: this.copy.cancel, data: `ap:${iid}:n` },
             ],
           ],
         };
@@ -292,7 +306,7 @@ export class TurnRunner {
   private finish(run: Run): RunOutcome {
     run.status = "done";
     this.save(run);
-    return { kind: "reply", markdown: replyText(run) };
+    return { kind: "reply", markdown: replyText(run, this.copy) };
   }
 
   private defer(run: Run): RunOutcome {
@@ -313,7 +327,14 @@ export class TurnRunner {
   }
 
   private system(run: Run): string {
-    const input = { chatId: run.chatId, fromId: run.fromId, userText: userText(run.messages), today: this.deps.today(), excludeUpdateId: run.updateId };
+    const input = {
+      chatId: run.chatId,
+      fromId: run.fromId,
+      userText: userText(run.messages),
+      today: this.deps.today(),
+      language: this.deps.language,
+      excludeUpdateId: run.updateId,
+    };
     return buildContext(input, this.deps).system;
   }
 
@@ -428,14 +449,14 @@ function userText(messages: ModelMessage[]): string {
  * steps (Ruling H): its text is filler such as "Saya cek dulu…", so the reply is `tooManySteps`.
  * It also made tool calls when the final step returned nothing at all, which is an empty answer.
  */
-function replyText(run: Run): string {
+function replyText(run: Run, copy: Copy): string {
   const turn = run.messages.slice(run.messages.findLastIndex((m) => m.role === "user") + 1);
   const last = turn.findLast((m): m is AssistantModelMessage => m.role === "assistant");
   const madeToolCalls =
     last !== undefined && typeof last.content !== "string" && last.content.some((p) => p.type === "tool-call");
-  if (!last || madeToolCalls) return run.steps >= MAX_STEPS ? COPY.tooManySteps : COPY.emptyReply;
+  if (!last || madeToolCalls) return run.steps >= MAX_STEPS ? copy.tooManySteps : copy.emptyReply;
   const text = textOf(last);
-  return text.trim() !== "" ? text : COPY.emptyReply;
+  return text.trim() !== "" ? text : copy.emptyReply;
 }
 
 /** 6 random base36 characters for the person to quote; the same code is in the log line. */

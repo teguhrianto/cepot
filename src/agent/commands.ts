@@ -12,7 +12,7 @@ import {
 } from "../models/specs";
 import type { UsageStore } from "../models/usage";
 import type { InlineButton } from "../telegram/client";
-import { COPY } from "./copy";
+import type { Copy } from "./copy";
 import type { Interaction } from "./interactions";
 
 /**
@@ -35,6 +35,7 @@ export interface CommandContext {
   usage: UsageStore;
   settings: SqlStorage;
   config: CepotConfig;
+  copy: Copy;
 }
 
 const ROLES: readonly Role[] = ["chat", "writing", "background"];
@@ -51,7 +52,7 @@ export function handleCommand(text: string, ctx: CommandContext): CommandResult 
   switch (name) {
     case "start":
     case "help":
-      return { html: COPY.help };
+      return { html: ctx.copy.help };
     case "memory":
       return memoryCommand(ctx);
     case "forget":
@@ -62,11 +63,11 @@ export function handleCommand(text: string, ctx: CommandContext): CommandResult 
       return modelCommand(args, ctx);
     case "reset":
       return {
-        html: COPY.confirmReset,
+        html: ctx.copy.confirmReset,
         interaction: approval(ctx, { action: "reset_chat" }),
       };
     default:
-      return { html: COPY.unknownCommand };
+      return { html: ctx.copy.unknownCommand };
   }
 }
 
@@ -87,29 +88,29 @@ function visibleScopes(fromId: number): MemoryScope[] {
 
 function memoryCommand(ctx: CommandContext): CommandResult {
   const memories = ctx.memory.list(visibleScopes(ctx.fromId), 30);
-  if (memories.length === 0) return { html: COPY.memoryEmpty };
-  return { html: [COPY.memoryHeader, ...memories.map((m) => COPY.memoryLine(m.id, m.text))].join("\n") };
+  if (memories.length === 0) return { html: ctx.copy.memoryEmpty };
+  return { html: [ctx.copy.memoryHeader, ...memories.map((m) => ctx.copy.memoryLine(m.id, m.text))].join("\n") };
 }
 
 function forgetCommand(args: string, ctx: CommandContext): CommandResult {
-  if (!/^\d{1,15}$/.test(args)) return { html: COPY.forgetUsage };
+  if (!/^\d{1,15}$/.test(args)) return { html: ctx.copy.forgetUsage };
   const id = Number(args);
   const memory = ctx.memory.get(id);
   // Someone else's memory looks exactly like a missing one.
-  if (!memory || !visibleScopes(ctx.fromId).includes(memory.scope)) return { html: COPY.memoryNotFound(id) };
+  if (!memory || !visibleScopes(ctx.fromId).includes(memory.scope)) return { html: ctx.copy.memoryNotFound(id) };
   return {
-    html: COPY.confirmForget(id, memory.text),
+    html: ctx.copy.confirmForget(id, memory.text),
     interaction: approval(ctx, { tool: "forget", input: { id }, memoryText: memory.text }),
   };
 }
 
 function usageCommand(ctx: CommandContext): CommandResult {
   const rows = ctx.usage.today();
-  if (rows.length === 0) return { html: COPY.usageEmpty };
+  if (rows.length === 0) return { html: ctx.copy.usageEmpty };
   const lines = rows.map((r) =>
-    COPY.usageLine(r.provider, r.calls, r.failures, r.provider === "openrouter" ? ctx.config.openRouterDailyCap : undefined),
+    ctx.copy.usageLine(r.provider, r.calls, r.failures, r.provider === "openrouter" ? ctx.config.openRouterDailyCap : undefined),
   );
-  return { html: [COPY.usageHeader, ...lines].join("\n") };
+  return { html: [ctx.copy.usageHeader, ...lines].join("\n") };
 }
 
 function storedModels(settings: SqlStorage): string | null {
@@ -131,18 +132,18 @@ export function currentRoleModels(settings: SqlStorage, config: CepotConfig): Ro
 
 function modelCommand(args: string, ctx: CommandContext): CommandResult {
   if (args === "") return showModels(ctx);
-  if (!ctx.isOwner) return { html: COPY.ownerOnly };
+  if (!ctx.isOwner) return { html: ctx.copy.ownerOnly };
 
   const [first = "", ...restParts] = args.split(/\s+/);
   if (first.toLowerCase() === "reset" && restParts.length === 0) {
     ctx.settings.exec("DELETE FROM settings WHERE key = ?", MODELS_KEY);
-    return { html: COPY.modelReset };
+    return { html: ctx.copy.modelReset };
   }
 
   const role = first.toLowerCase() as Role;
   // Specs are separated by commas and/or spaces; a spec itself never contains either.
   const rawSpecs = restParts.join(" ").split(/[\s,]+/).filter((s) => s !== "");
-  if (!ROLES.includes(role) || rawSpecs.length === 0) return { html: COPY.modelUsage };
+  if (!ROLES.includes(role) || rawSpecs.length === 0) return { html: ctx.copy.modelUsage };
 
   // loadRoleModels skips bad specs silently, so every spec is checked here before anything is saved.
   const parsed: ModelSpec[] = [];
@@ -150,13 +151,13 @@ function modelCommand(args: string, ctx: CommandContext): CommandResult {
     try {
       parsed.push(parseModelSpec(raw));
     } catch {
-      return { html: COPY.modelInvalid(raw) };
+      return { html: ctx.copy.modelInvalid(raw) };
     }
   }
   const openaiCompatibleFree = ctx.config.providerKeys.openaiCompatible?.free ?? false;
   if (!ctx.config.allowPaidModels) {
     const paid = parsed.find((m) => !isFreeModel(m, { openaiCompatibleFree }));
-    if (paid) return { html: COPY.modelPaidRefused(formatModelSpec(paid)) };
+    if (paid) return { html: ctx.copy.modelPaidRefused(formatModelSpec(paid)) };
   }
 
   const existing = readOverrides(storedModels(ctx.settings));
@@ -166,7 +167,7 @@ function modelCommand(args: string, ctx: CommandContext): CommandResult {
     MODELS_KEY,
     JSON.stringify({ ...existing, [role]: specs }),
   );
-  return { html: COPY.modelSaved(role, specs) };
+  return { html: ctx.copy.modelSaved(role, specs) };
 }
 
 /** The stored override object, or {} when it is missing or not a JSON object. */
@@ -182,8 +183,8 @@ function readOverrides(stored: string | null): Record<string, unknown> {
 
 function showModels(ctx: CommandContext): CommandResult {
   const { roles, dropped } = roleModelsIn(ctx.settings, ctx.config);
-  const lines = [COPY.modelHeader, ...ROLES.map((r) => COPY.modelRoleLine(r, roles[r].map(formatModelSpec)))];
-  if (dropped.length > 0) lines.push(COPY.modelDropped(dropped.map(formatModelSpec)));
-  lines.push("", COPY.modelUsage);
+  const lines = [ctx.copy.modelHeader, ...ROLES.map((r) => ctx.copy.modelRoleLine(r, roles[r].map(formatModelSpec)))];
+  if (dropped.length > 0) lines.push(ctx.copy.modelDropped(dropped.map(formatModelSpec)));
+  lines.push("", ctx.copy.modelUsage);
   return { html: lines.join("\n") };
 }

@@ -1,7 +1,8 @@
 import type { ModelMessage } from "ai";
 import type { HistoryStore } from "../history/store";
+import type { Language } from "../language";
 import type { Memory, MemoryScope, MemoryStore } from "../memory/store";
-import { COPY } from "./copy";
+import { getCopy } from "./copy";
 
 /** How many stored messages (after the summary) go into a turn's prompt. */
 export const RECENT_MESSAGES = 10;
@@ -45,10 +46,17 @@ function capLines(lines: string[], max: number): string {
  * The returned messages always start with a user message and end with exactly one, `userText`.
  */
 export function buildContext(
-  input: { chatId: number; fromId: number; userText: string; today: string; excludeUpdateId?: number },
+  input: {
+    chatId: number;
+    fromId: number;
+    userText: string;
+    today: string;
+    language: Language;
+    excludeUpdateId?: number;
+  },
   stores: { memory: MemoryStore; history: HistoryStore },
 ): { system: string; messages: ModelMessage[] } {
-  const { chatId, fromId, userText, today, excludeUpdateId } = input;
+  const { chatId, fromId, userText, today, language, excludeUpdateId } = input;
   const scopes: MemoryScope[] = ["workspace", `user:${fromId}`];
 
   const seen = new Set<number>();
@@ -60,7 +68,7 @@ export function buildContext(
   }
 
   const summary = stores.history.summary(chatId);
-  const sections = [COPY.systemPrompt(today)];
+  const sections = [getCopy(language).coreRules(today)];
   if (lines.length > 0) sections.push(`Fakta yang diingat:\n${capLines(lines, MEMORY_BLOCK_MAX_CHARS)}`);
   if (summary) sections.push(`Ringkasan percakapan sebelumnya:\n${summary.text}`);
 

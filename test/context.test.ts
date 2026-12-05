@@ -36,11 +36,11 @@ function add(sql: SqlStorage, role: "user" | "assistant", text: string, chatId =
 }
 
 const build = (s: { memory: MemoryStore; history: HistoryStore }, userText: string) =>
-  buildContext({ chatId: CHAT, fromId: USER, userText, today: TODAY }, s);
+  buildContext({ chatId: CHAT, fromId: USER, userText, today: TODAY, language: "id" }, s);
 
-describe("COPY.systemPrompt", () => {
-  it("carries the persona rules and today's date", () => {
-    const p = COPY.systemPrompt(TODAY);
+describe("COPY.coreRules", () => {
+  it("carries the rules and today's date", () => {
+    const p = COPY.coreRules(TODAY);
     expect(p).toContain(TODAY);
     expect(p).toContain("Bahasa Indonesia");
     expect(p).toContain("ask_user");
@@ -54,19 +54,18 @@ describe("COPY.systemPrompt", () => {
     expect(p).toContain("VO:");
   });
 
-  it("is a general-purpose persona with no umroh wording", () => {
-    const p = COPY.systemPrompt(TODAY);
+  it("has no umroh wording", () => {
+    const p = COPY.coreRules(TODAY);
     expect(p).not.toMatch(/umroh/i);
     expect(p).not.toMatch(/konsultan|paket|pembayaran|jadwal/i);
-    expect(p).toMatch(/asisten pribadi/i);
   });
 });
 
 describe("buildContext", () => {
-  it("starts the system with the persona and omits empty sections", () =>
+  it("starts the system with the core rules and omits empty sections", () =>
     withStores((s) => {
       const { system } = build(s, "halo");
-      expect(system.startsWith(COPY.systemPrompt(TODAY))).toBe(true);
+      expect(system.startsWith(COPY.coreRules(TODAY))).toBe(true);
       expect(system).not.toContain("Fakta yang diingat:");
       expect(system).not.toContain("Ringkasan percakapan sebelumnya:");
     }));
@@ -223,7 +222,7 @@ describe("buildContext", () => {
       add(sql, "user", "pesan 103", CHAT, 103); // stored first, deferred before it started
       add(sql, "assistant", "jawab 102", CHAT, 102); // turn 102 then continued and replied
       const { messages } = buildContext(
-        { chatId: CHAT, fromId: USER, userText: "pesan 103", today: TODAY, excludeUpdateId: 103 },
+        { chatId: CHAT, fromId: USER, userText: "pesan 103", today: TODAY, language: "id", excludeUpdateId: 103 },
         s,
       );
       expect(messages.map((m) => [m.role, m.content])).toEqual([

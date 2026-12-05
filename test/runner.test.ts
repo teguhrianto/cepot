@@ -67,6 +67,7 @@ function harness(state: DurableObjectState, script: ScriptedStep[], budget = new
     interactions,
     now: () => NOW,
     today: () => TODAY,
+    language: "id",
   });
   const row = (updateId: number) =>
     sql

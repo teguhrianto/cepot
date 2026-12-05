@@ -51,7 +51,7 @@ describe("summarizeChat", () => {
       expect(prompt).toContain("Ringkas dalam bahasa Indonesia, maksimal 150 kata, simpan fakta penting");
 
       const ctx = buildContext(
-        { chatId: CHAT, fromId: 1, userText: "baru", today: "2026-12-03" },
+        { chatId: CHAT, fromId: 1, userText: "baru", today: "2026-12-03", language: "id" },
         { memory: new MemoryStore(state.storage.sql, () => NOW), history },
       );
       expect(ctx.system).toContain("Ringkasan: Bu Ani tanya paket.");
