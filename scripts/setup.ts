@@ -177,6 +177,15 @@ async function main(): Promise<void> {
   const openRouterKey = await rl.question(
     `${paint(c.brand, "?")} OpenRouter key ${paint(c.dim, "(Enter to skip; Workers AI works without it)")}: `,
   );
+  const geminiKey = await rl.question(
+    `${paint(c.brand, "?")} Google AI Studio (Gemini) key ${paint(c.dim, "(Enter to skip)")}: `,
+  );
+  const groqKey = await rl.question(
+    `${paint(c.brand, "?")} Groq key ${paint(c.dim, "(Enter to skip)")}: `,
+  );
+  const nvidiaKey = await rl.question(
+    `${paint(c.brand, "?")} NVIDIA NIM key ${paint(c.dim, "(Enter to skip)")}: `,
+  );
 
   const pack = await select(rl, "Choose a pack", packOptions(), PACK_NAMES.indexOf(DEFAULT_PACK) + 1);
   const language = await select(
@@ -188,8 +197,9 @@ async function main(): Promise<void> {
 
   rl.close();
 
-  const plan = buildSetupPlan({ botToken, ownerId, helperIds, openRouterKey, pack, language }, () =>
-    randomBytes(32).toString("base64url"),
+  const plan = buildSetupPlan(
+    { botToken, ownerId, helperIds, openRouterKey, geminiKey, groqKey, nvidiaKey, pack, language },
+    () => randomBytes(32).toString("base64url"),
   );
 
   const step = (n: number, total: number, text: string) => `\n${paint(c.brand, `${n}/${total}`)} ${text}`;

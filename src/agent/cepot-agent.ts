@@ -5,6 +5,8 @@ import { runMigrations } from "../db/migrations";
 import { HistoryStore } from "../history/store";
 import { MemoryStore } from "../memory/store";
 import { AllModelsFailedError, findBudgetExhausted } from "../models/errors";
+import { DEFAULT_PROFILE, isProfile, type ProfileId } from "../models/profiles";
+import { classifyRole, type RoleModels } from "../models/specs";
 import { UsageStore } from "../models/usage";
 import { isPackName, loadPack, type PackName } from "../packs/registry";
 import type { Pack } from "../packs/types";
@@ -14,7 +16,7 @@ import { splitMessage } from "../telegram/format";
 import { toTelegramHtml } from "../telegram/markdown";
 import type { ParsedUpdate } from "../telegram/types";
 import { notFound } from "./tools";
-import { handleCommand, type CommandContext, type CommandResult } from "./commands";
+import { handleCommand, roleModelsFor, type CommandContext, type CommandResult } from "./commands";
 import { getCopy, type Copy } from "./copy";
 import { createDeps, type AgentDeps } from "./deps";
 import { InteractionStore, type Interaction } from "./interactions";
@@ -76,6 +78,8 @@ export class CepotAgent extends Agent<Env> {
   private config?: CepotConfig;
   /** The active pack, loaded once and passed to the runner and commands. Mutable: `/packs` switches it. */
   private pack: Pack;
+  /** The active routing profile, loaded once. Mutable: `/profile` switches it. */
+  private profile: ProfileId;
   private readonly memory: MemoryStore;
   private readonly history: HistoryStore;
   private readonly interactions: InteractionStore;
@@ -99,10 +103,13 @@ export class CepotAgent extends Agent<Env> {
     const initial: PackName = isPackName(storedPack ?? "") ? (storedPack as PackName) : this.cfg.pack;
     this.pack = loadPack(initial);
     this.syncPack(initial);
+    // A stored profile (set by `/profile`) is authoritative across restarts; otherwise the default.
+    const storedProfile = sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'profile'").toArray()[0]?.value;
+    this.profile = isProfile(storedProfile) ? storedProfile : DEFAULT_PROFILE;
   }
 
   private get d(): AgentDeps {
-    return (this.deps ??= createDeps(this.env, this.budget, this.ctx.storage.sql));
+    return (this.deps ??= createDeps(this.env, this.budget, this.ctx.storage.sql, () => this.resolveRoles()));
   }
 
   private get cfg(): CepotConfig {
@@ -137,6 +144,20 @@ export class CepotAgent extends Agent<Env> {
     if (pack === this.pack.meta.name) return;
     this.pack = loadPack(pack);
     this.syncPack(pack);
+  }
+
+  /** The role lists in effect now: a per-role `/model` override if present, else the active profile's order. */
+  resolveRoles(): RoleModels {
+    return roleModelsFor(this.ctx.storage.sql, this.cfg, this.profile).roles;
+  }
+
+  /** Switch the active routing profile at runtime (`/profile <name>`). Persists it; the next model step uses it. */
+  applyProfile(id: ProfileId): void {
+    this.profile = id;
+    this.ctx.storage.sql.exec(
+      "INSERT INTO settings (key, value) VALUES ('profile', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      id,
+    );
   }
 
   /**
@@ -413,6 +434,7 @@ export class CepotAgent extends Agent<Env> {
       const command = handleCommand(p.text, this.commandContext(p));
       if (command) {
         if (command.switchPack) this.switchPack(command.switchPack);
+        if (command.profile) this.applyProfile(command.profile);
         return this.deliverCommand(p, command);
       }
       // Not a command: an active onboarding answers in code, before the model, and is not stored in history.
@@ -440,7 +462,13 @@ export class CepotAgent extends Agent<Env> {
       if (!this.budget.canAfford(TURN_START_RESERVE)) return this.defer(p);
       // Cosmetic: a failed typing indicator must not cost the reply.
       await this.d.telegram.sendChatAction(p.chatId, "typing").catch(() => {});
-      outcome = await this.runner().start({ updateId: p.updateId, chatId: p.chatId, fromId: p.fromId, text: p.text });
+      outcome = await this.runner().start({
+        updateId: p.updateId,
+        chatId: p.chatId,
+        fromId: p.fromId,
+        text: p.text,
+        role: classifyRole(p.text),
+      });
     }
     await this.deliverOutcome(p, outcome);
   }

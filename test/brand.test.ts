@@ -67,19 +67,20 @@ describe("BrandStore", () => {
 });
 
 describe("migration v4", () => {
-  it("brings the schema to version 4 and is idempotent", async () => {
+  it("brings the schema to version 5 and is idempotent", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage)).toBe(4);
-      expect(runMigrations(state.storage)).toBe(4);
+      expect(runMigrations(state.storage)).toBe(5);
+      expect(runMigrations(state.storage)).toBe(5);
     });
   });
 
   it("creates brand_profile when upgrading from version 3", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
       state.storage.sql.exec("DROP TABLE brand_profile");
+      state.storage.sql.exec("DROP TABLE IF EXISTS usage_models");
       state.storage.sql.exec("UPDATE schema_version SET version = 3");
       expect(runMigrations(state.storage, MIGRATIONS.slice(0, 3))).toBe(3);
-      expect(runMigrations(state.storage)).toBe(4);
+      expect(runMigrations(state.storage)).toBe(5);
       expect(
         state.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'brand_profile'").one().n,
       ).toBe(1);

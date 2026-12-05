@@ -107,6 +107,15 @@ export const MIGRATIONS: string[] = [
      voice_style TEXT NOT NULL DEFAULT '',
      updated_at INTEGER NOT NULL
    );`,
+  // v5: tokens and calls per provider+model per UTC day
+  `CREATE TABLE usage_models (
+     day TEXT NOT NULL,
+     provider TEXT NOT NULL,
+     model TEXT NOT NULL,
+     calls INTEGER NOT NULL DEFAULT 0,
+     tokens INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (day, provider, model)
+   );`,
 ];
 
 /**

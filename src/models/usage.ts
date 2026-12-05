@@ -18,7 +18,7 @@ export class UsageStore {
     return new Date(this.now()).toISOString().slice(0, 10);
   }
 
-  record(provider: ProviderId, ok: boolean): void {
+  record(provider: ProviderId, ok: boolean, tokens?: { input: number; output: number }, model?: string): void {
     this.sql.exec(
       `INSERT INTO usage_daily (day, provider, calls, failures) VALUES (?, ?, 1, ?)
        ON CONFLICT (day, provider) DO UPDATE SET calls = calls + 1, failures = failures + excluded.failures`,
@@ -26,6 +26,17 @@ export class UsageStore {
       provider,
       ok ? 0 : 1,
     );
+    if (model !== undefined) {
+      const total = (tokens?.input ?? 0) + (tokens?.output ?? 0);
+      this.sql.exec(
+        `INSERT INTO usage_models (day, provider, model, calls, tokens) VALUES (?, ?, ?, 1, ?)
+         ON CONFLICT (day, provider, model) DO UPDATE SET calls = calls + 1, tokens = tokens + excluded.tokens`,
+        this.day(),
+        provider,
+        model,
+        total,
+      );
+    }
   }
 
   today(): ProviderUsage[] {
@@ -36,6 +47,22 @@ export class UsageStore {
       )
       .toArray()
       .map((r) => ({ provider: r.provider as ProviderId, calls: Number(r.calls), failures: Number(r.failures) }));
+  }
+
+  /** Calls and total tokens per provider+model for the current UTC day. */
+  todayModels(): { provider: ProviderId; model: string; calls: number; tokens: number }[] {
+    return this.sql
+      .exec<{ provider: string; model: string; calls: number; tokens: number }>(
+        "SELECT provider, model, calls, tokens FROM usage_models WHERE day = ? ORDER BY provider, model",
+        this.day(),
+      )
+      .toArray()
+      .map((r) => ({
+        provider: r.provider as ProviderId,
+        model: r.model,
+        calls: Number(r.calls),
+        tokens: Number(r.tokens),
+      }));
   }
 
   /**

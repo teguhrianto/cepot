@@ -6,6 +6,8 @@ import { COPY } from "../src/agent/copy";
 import { BrandStore } from "../src/brand/store";
 import { MIGRATIONS, runMigrations } from "../src/db/migrations";
 import { MemoryStore } from "../src/memory/store";
+import { PROFILES } from "../src/models/profiles";
+import { formatModelSpec, parseModelSpec } from "../src/models/specs";
 import { loadPack } from "../src/packs/registry";
 import { TelegramApiError } from "../src/telegram/client";
 import type { ParsedUpdate } from "../src/telegram/types";
@@ -22,8 +24,8 @@ const LONG_REPLY = "A".repeat(3000) + "\n" + "B".repeat(3000);
 describe("migrations", () => {
   it("are idempotent and create processed_updates", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage)).toBe(4);
-      expect(runMigrations(state.storage)).toBe(4);
+      expect(runMigrations(state.storage)).toBe(5);
+      expect(runMigrations(state.storage)).toBe(5);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates")).toBe(0);
     });
   });
@@ -217,6 +219,27 @@ describe("CepotAgent", () => {
     });
   });
 
+  it("routes a content turn to the writing model and a plain turn to chat", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const chatSpec = parseModelSpec("workers-ai/@cf/chat");
+      const writingSpec = parseModelSpec("workers-ai/@cf/writing");
+      const seen: string[] = [];
+      useFakes(agent, state, {
+        model: [{ text: "Siap." }, { text: "Halo." }],
+        roles: { chat: [chatSpec], writing: [writingSpec], background: [chatSpec] },
+        onModel: (spec) => seen.push(formatModelSpec(spec)),
+      });
+
+      received(state, 60);
+      await agent.handleTurn(textUpdate(60, "buatkan naskah carousel"));
+      expect(seen).toEqual([formatModelSpec(writingSpec)]);
+
+      received(state, 61);
+      await agent.handleTurn(textUpdate(61, "halo"));
+      expect(seen).toEqual([formatModelSpec(writingSpec), formatModelSpec(chatSpec)]);
+    });
+  });
+
   describe("onboarding", () => {
     const pack = loadPack("general");
 
@@ -331,6 +354,35 @@ describe("CepotAgent", () => {
         );
         agent.syncPack("general");
         expect(count(state, "SELECT COUNT(*) AS n FROM messages")).toBe(1);
+      });
+    });
+  });
+
+  describe("applyProfile", () => {
+    const storedProfile = (state: DurableObjectState) =>
+      state.storage.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'profile'").toArray()[0]?.value;
+
+    it("persists the profile and changes the resolved roles", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        expect(storedProfile(state)).toBeUndefined();
+        expect(agent.resolveRoles()).toEqual(PROFILES.intelligence);
+
+        agent.applyProfile("volume");
+        expect(storedProfile(state)).toBe("volume");
+        expect(agent.resolveRoles()).toEqual(PROFILES.volume);
+      });
+    });
+
+    it("keeps a per-role /model override above the profile", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        state.storage.sql.exec(
+          "INSERT INTO settings (key, value) VALUES ('models', ?)",
+          JSON.stringify({ chat: ["workers-ai/@cf/override"] }),
+        );
+        agent.applyProfile("volume");
+        const roles = agent.resolveRoles();
+        expect(roles.chat).toEqual([{ provider: "workers-ai", model: "@cf/override" }]);
+        expect(roles.writing).toEqual(PROFILES.volume.writing);
       });
     });
   });

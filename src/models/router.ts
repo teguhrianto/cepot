@@ -1,6 +1,7 @@
 import { generateText, isStepCount, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import { BudgetExhaustedError, type SubrequestBudget } from "../runtime/budget";
 import { AllModelsFailedError, classifyModelError, findBudgetExhausted, type ModelFailure } from "./errors";
+import { NOOP_PACER, type Pacer } from "./pacing";
 import type { ModelFactory } from "./providers";
 import type { ModelSpec, Role, RoleModels } from "./specs";
 import type { UsageStore } from "./usage";
@@ -24,6 +25,8 @@ export interface ModelRouterOptions {
   roles: RoleModels | (() => RoleModels);
   budget: SubrequestBudget;
   usage: UsageStore;
+  /** Per-provider per-minute pacing, awaited before each attempt. Defaults to a no-op. */
+  pacer?: Pacer;
 }
 
 /**
@@ -33,7 +36,12 @@ export interface ModelRouterOptions {
  * budget can't afford.
  */
 export class ModelRouter {
-  constructor(private readonly opts: ModelRouterOptions) {}
+  /** The pacer awaited before each attempt (a no-op when none was configured). */
+  readonly pacer: Pacer;
+
+  constructor(private readonly opts: ModelRouterOptions) {
+    this.pacer = opts.pacer ?? NOOP_PACER;
+  }
 
   /**
    * @throws BudgetExhaustedError when the budget can't afford the next attempt, or a counted
@@ -42,6 +50,7 @@ export class ModelRouter {
    */
   async generate(role: Role, params: GenerateParams): Promise<{ result: GenerateResult; spec: ModelSpec }> {
     const { factory, budget, usage } = this.opts;
+    const pacer = this.pacer;
     const roles = typeof this.opts.roles === "function" ? this.opts.roles() : this.opts.roles;
     const failures: ModelFailure[] = [];
 
@@ -58,6 +67,9 @@ export class ModelRouter {
         continue;
       }
 
+      // Only a spec that built a model can make a request, so only those are paced.
+      await pacer.wait(spec.provider);
+
       try {
         const result = await generateText({
           model,
@@ -69,7 +81,12 @@ export class ModelRouter {
           maxOutputTokens: ROLE_MAX_TOKENS[role],
           abortSignal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
         });
-        usage.record(spec.provider, true);
+        usage.record(
+          spec.provider,
+          true,
+          { input: result.usage.inputTokens ?? 0, output: result.usage.outputTokens ?? 0 },
+          spec.model,
+        );
         return { result, spec };
       } catch (err) {
         rethrowIfBudget(err);

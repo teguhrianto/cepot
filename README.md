@@ -53,7 +53,7 @@ Plenty of Telegram bots call a model and echo the answer. Cepot is built around 
 - **Exactly one reply per message.** Replies resume where they stopped, bursts of messages are spread across wake-ups instead of dropped, and a failing model gives you one clear message with a short code, not silence or a retry storm.
 - **Conversations that can pause.** A turn is saved after every step. It can wait for a button press, survive a restart, and resume with your answer. A button works once, and only for the person it was asked of.
 - **Memory that respects boundaries.** Facts are versioned, searchable, and scoped to the workspace or to one person. Nobody can edit another person's private notes, not even through the model.
-- **Tested where it runs.** 377 tests in the Workers runtime, with a review after every task.
+- **Tested where it runs.** 492 tests in the Workers runtime, with a review after every task.
 
 Don't want free models? Bring your own key: Claude, OpenAI, Gemini or any OpenAI-compatible endpoint is a config change, not a code change.
 
@@ -61,9 +61,9 @@ Don't want free models? Bring your own key: Claude, OpenAI, Gemini or any OpenAI
 
 | | |
 |---|---|
-| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/reset`, a free-only guard, one-command setup, **Packs** (bundled `general` and `umroh-consultant`), brand onboarding with `/start` and `/brand`, and pack switching that keeps memory and brand |
+| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/reset`, a free-only guard, one-command setup, **Packs** (bundled `general` and `umroh-consultant`), brand onboarding with `/start` and `/brand`, pack switching that keeps memory and brand, and **routing profiles** (A/B) with automatic failover across free providers |
 | 🔜 **Next** | **Content tools**: ideas, carousel and video scripts, a calendar. **Customer tracking** with reminders and a morning brief. **Voice**: notes in and voice-overs out |
-| 🧭 **Later** | Web research with sources, more free providers with routing profiles, a landing page |
+| 🧭 **Later** | Web research with sources, a landing page |
 
 ## Packs
 
@@ -80,14 +80,20 @@ Pick one at setup (or set the `CEPOT_PACK` secret) and redeploy to change it. Pa
 
 ## The honest fine print
 
-Free means limits. We checked these on 2026-12-02; verify the current numbers before relying on them.
+Free means limits. Last checked: 2026-12-05 — verify the current numbers before relying on them.
 
 | Service | Free allowance | What happens at the limit |
 |---|---|---|
+| Google AI Studio (Gemini) | Flash: 5 RPM / 20 RPD; Flash-Lite: 15 RPM / 500 RPD (250k TPM each); per **project** | Cepot moves to the next model |
+| Groq | 10 RPM / 100 RPD per model from 14 Dec 2026 (was 30 / 1,000); 8k TPM / 200k TPD; per **organization** | Cepot moves to the next model |
+| NVIDIA NIM (build.nvidia.com) | ~40 RPM (not published); **trial only, no production use** | Cepot moves to the next model |
 | OpenRouter `:free` models | about 50 requests a day (1,000 after a one-time $10 purchase) | Cepot moves to the next model |
 | Cloudflare Workers AI | 10,000 "neurons" a day | Cepot says so and resumes after the daily reset |
 | Cloudflare Workers + Durable Objects | 100,000 requests a day, 100,000 database writes a day | Requests fail; on the Free plan you are not billed |
 
+- **Gemini free trains on your content.** Google uses free-tier content to improve its products; keep personal or brand data off it.
+- **Groq tightens on 14 Dec 2026.** Per-model free limits drop to 10 RPM / 100 RPD (from 30 / 1,000), with 8k TPM / 200k TPD.
+- **NVIDIA NIM is trial only.** No production use, and prompts are recorded to improve products; it isn't offered in some countries.
 - **Quality varies.** Free models differ a lot in how well they call tools and write Indonesian, and some are unavailable for hours. Cepot falls back, but some days answers will be plainer or slower.
 - **Free-model providers may log or learn from prompts.** Don't put anything in Cepot you wouldn't send to them. Keep customer details to nicknames.
 - **Cloudflare didn't ask for a card** when we deployed to a fresh Workers Free account, but we've tested one account. Check yours.

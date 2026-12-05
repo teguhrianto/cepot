@@ -1,4 +1,12 @@
-export type ProviderId = "workers-ai" | "openrouter" | "anthropic" | "openai" | "google" | "openai-compatible";
+export type ProviderId =
+  | "workers-ai"
+  | "openrouter"
+  | "anthropic"
+  | "openai"
+  | "google"
+  | "groq"
+  | "nvidia"
+  | "openai-compatible";
 export type Role = "chat" | "writing" | "background";
 /** Written "provider/model"; the model part may itself contain slashes. */
 export interface ModelSpec {
@@ -7,7 +15,16 @@ export interface ModelSpec {
 }
 export type RoleModels = Record<Role, ModelSpec[]>;
 
-const PROVIDERS: readonly ProviderId[] = ["workers-ai", "openrouter", "anthropic", "openai", "google", "openai-compatible"];
+const PROVIDERS: readonly ProviderId[] = [
+  "workers-ai",
+  "openrouter",
+  "anthropic",
+  "openai",
+  "google",
+  "groq",
+  "nvidia",
+  "openai-compatible",
+];
 const ROLES: readonly Role[] = ["chat", "writing", "background"];
 
 /** Splits on the first "/" only. Throws an Error naming the bad spec. */
@@ -26,12 +43,26 @@ export function formatModelSpec(m: ModelSpec): string {
   return `${m.provider}/${m.model}`;
 }
 
-export function isFreeModel(m: ModelSpec, opts: { openaiCompatibleFree: boolean }): boolean {
+/** Content keywords that mark a turn as a writing task (rule-based, no model call). */
+const CONTENT_KEYWORDS = ["naskah", "caption", "carousel", "video", "posting", "konten"] as const;
+
+/** Picks the role for a turn: "writing" when the text looks like content, else "chat". */
+export function classifyRole(text: string): Role {
+  const lower = text.toLowerCase();
+  return CONTENT_KEYWORDS.some((k) => lower.includes(k)) ? "writing" : "chat";
+}
+
+export function isFreeModel(m: ModelSpec, opts: { openaiCompatibleFree: boolean; googleFree?: boolean }): boolean {
   switch (m.provider) {
     case "workers-ai":
       return true;
     case "openrouter":
       return m.model.endsWith(":free");
+    case "groq":
+    case "nvidia":
+      return true;
+    case "google":
+      return opts.googleFree ?? true;
     case "openai-compatible":
       return opts.openaiCompatibleFree;
     default:
@@ -63,19 +94,16 @@ export const DEFAULT_ROLE_MODELS: RoleModels = {
   background: DEFAULT_SPECS.background.map(parseModelSpec),
 };
 
-function defaultsFor(role: Role): ModelSpec[] {
-  return DEFAULT_ROLE_MODELS[role].map((m) => ({ ...m }));
-}
-
 /**
  * `stored` is settings.value for key "models" (JSON object of role -> spec strings), or null.
  * Never leaves a role without a model: invalid JSON, a non-object, a non-array role, or a role
- * that ends up empty (invalid specs skipped, paid specs filtered) falls back to that role's defaults.
+ * that ends up empty (invalid specs skipped, paid specs filtered) falls back to that role's
+ * `opts.defaults` (the profile's order), or `DEFAULT_ROLE_MODELS` when none is given.
  * Invalid spec strings are skipped silently; paid specs removed by the guard are reported in `dropped`.
  */
 export function loadRoleModels(
   stored: string | null,
-  opts: { allowPaid: boolean; openaiCompatibleFree: boolean },
+  opts: { allowPaid: boolean; openaiCompatibleFree: boolean; googleFree?: boolean; defaults?: RoleModels },
 ): { roles: RoleModels; dropped: ModelSpec[] } {
   let parsed: unknown = null;
   if (stored !== null) {
@@ -88,6 +116,7 @@ export function loadRoleModels(
   const obj = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
 
   const dropped: ModelSpec[] = [];
+  const defaults = opts.defaults ?? DEFAULT_ROLE_MODELS;
   const roles = {} as RoleModels;
   for (const role of ROLES) {
     const raw = obj[role];
@@ -105,10 +134,10 @@ export function loadRoleModels(
         else dropped.push(spec);
       }
     }
-    const list = kept.length > 0 ? kept : defaultsFor(role);
+    const list = kept.length > 0 ? kept : defaults[role].map((m) => ({ ...m }));
     // Workers AI is the last resort for every role (spec §5.1), whatever the override says.
     if (!list.some((m) => m.provider === "workers-ai")) {
-      const fallback = DEFAULT_ROLE_MODELS[role].find((m) => m.provider === "workers-ai");
+      const fallback = defaults[role].find((m) => m.provider === "workers-ai");
       if (fallback) list.push({ ...fallback });
     }
     roles[role] = list;
