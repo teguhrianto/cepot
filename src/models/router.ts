@@ -81,7 +81,12 @@ export class ModelRouter {
           maxOutputTokens: ROLE_MAX_TOKENS[role],
           abortSignal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
         });
-        usage.record(spec.provider, true);
+        usage.record(
+          spec.provider,
+          true,
+          { input: result.usage.inputTokens ?? 0, output: result.usage.outputTokens ?? 0 },
+          spec.model,
+        );
         return { result, spec };
       } catch (err) {
         rethrowIfBudget(err);

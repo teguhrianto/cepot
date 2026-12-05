@@ -30,6 +30,22 @@ describe("UsageStore", () => {
     });
   });
 
+  it("records tokens per provider+model and still counts calls without tokens", async () => {
+    await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
+      const usage = new UsageStore(state.storage.sql, () => DEC_3_LATE);
+      usage.record("groq", true, { input: 100, output: 50 }, "openai/gpt-oss-120b");
+      expect(usage.todayModels()[0]).toMatchObject({
+        provider: "groq",
+        model: "openai/gpt-oss-120b",
+        tokens: 150,
+      });
+      // A call without tokens still increments the provider's call count, but not a model row.
+      usage.record("groq", true);
+      expect(usage.today()).toContainEqual({ provider: "groq", calls: 2, failures: 0 });
+      expect(usage.todayModels()[0]).toMatchObject({ calls: 1, tokens: 150 });
+    });
+  });
+
   it("keys each row by the UTC date", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
       let now = DEC_3_LATE;

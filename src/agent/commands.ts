@@ -199,10 +199,15 @@ function forgetCommand(args: string, ctx: CommandContext): CommandResult {
 
 function usageCommand(ctx: CommandContext): CommandResult {
   const rows = ctx.usage.today();
-  if (rows.length === 0) return { html: ctx.copy.usageEmpty };
+  const models = ctx.usage.todayModels();
+  if (rows.length === 0 && models.length === 0) return { html: ctx.copy.usageEmpty };
   const lines = rows.map((r) =>
     ctx.copy.usageLine(r.provider, r.calls, r.failures, r.provider === "openrouter" ? ctx.config.openRouterDailyCap : undefined),
   );
+  if (models.length > 0) {
+    lines.push("", ctx.copy.usageModelsHeader);
+    lines.push(...models.map((m) => ctx.copy.usageModelLine(m.provider, m.model, m.calls, m.tokens)));
+  }
   return { html: [ctx.copy.usageHeader, ...lines].join("\n") };
 }
 

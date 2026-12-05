@@ -374,6 +374,15 @@ describe("handleCommand", () => {
       });
     });
 
+    it("lists tokens per provider and model", async () => {
+      await withCtx((run, { usage }) => {
+        usage.record("groq", true, { input: 100, output: 50 }, "openai/gpt-oss-120b");
+        const html = run("/usage")!.html;
+        expect(html).toContain("groq/openai/gpt-oss-120b");
+        expect(html).toContain("150 token");
+      });
+    });
+
     it("says so when nothing was used today", async () => {
       await withCtx((run) => {
         expect(run("/usage")?.html).toBe(COPY.usageEmpty);
