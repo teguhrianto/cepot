@@ -27,6 +27,8 @@ const baseConfig: CepotConfig = {
   providerKeys: {},
   allowPaidModels: false,
   openRouterDailyCap: 50,
+  pack: "general",
+  language: "id",
 };
 
 async function withCtx(

@@ -15,6 +15,7 @@
     "WEBHOOK_PATH_SECRET": "path-secret",
     "OWNER_TELEGRAM_ID": "111",
     "HELPER_TELEGRAM_IDS": "222",
-    "TELEGRAM_API_BASE": "http://telegram.invalid"
+    "TELEGRAM_API_BASE": "http://telegram.invalid",
+    "CEPOT_LANGUAGE": "id"
   }
 }

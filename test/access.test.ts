@@ -14,6 +14,8 @@ const config: CepotConfig = {
   providerKeys: {},
   allowPaidModels: false,
   openRouterDailyCap: 50,
+  pack: "general",
+  language: "id",
 };
 
 function text(fromId: number, chatType: "private" | "group" = "private"): ParsedUpdate {

@@ -15,6 +15,8 @@ function config(providerKeys: CepotConfig["providerKeys"] = {}): CepotConfig {
     providerKeys,
     allowPaidModels: false,
     openRouterDailyCap: 50,
+    pack: "general",
+    language: "id",
   };
 }
 

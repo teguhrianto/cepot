@@ -113,7 +113,7 @@ Only the owner and helpers you list get replies, and only in private chats. Ever
 
 **Commands:** `/help`, `/memory`, `/forget <id>`, `/usage`, `/model`, `/reset`. Only the owner can change models, for example `/model chat openrouter/some/model:free, workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast`. `/model reset` restores the defaults.
 
-**Other providers** are optional secrets, set with `npx wrangler secret put <NAME>`: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `OPENAI_COMPATIBLE_BASE_URL` (with `OPENAI_COMPATIBLE_API_KEY` and `OPENAI_COMPATIBLE_FREE`). Paid providers are only used when `ALLOW_PAID_MODELS` is `true`. `OPENROUTER_DAILY_CAP` defaults to 50 (use 1000 after a purchase of $10 or more on OpenRouter). See `.dev.vars.example`.
+**Other providers** are optional secrets, set with `npx wrangler secret put <NAME>`: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `OPENAI_COMPATIBLE_BASE_URL` (with `OPENAI_COMPATIBLE_API_KEY` and `OPENAI_COMPATIBLE_FREE`). Paid providers are only used when `ALLOW_PAID_MODELS` is `true`. `OPENROUTER_DAILY_CAP` defaults to 50 (use 1000 after a purchase of $10 or more on OpenRouter). `CEPOT_PACK` chooses the bundled pack (`general` or `umroh-consultant`, default `general`) and `CEPOT_LANGUAGE` sets the language of the bot's own messages (`en` or `id`, default `en`). See `.dev.vars.example`.
 
 ## Why "Cepot"?
 

@@ -1,3 +1,6 @@
+import { DEFAULT_PACK, isPackName, type PackName } from "./packs/names";
+import { DEFAULT_LANGUAGE, isLanguage, type Language } from "./language";
+
 export interface ProviderKeys {
   openrouter?: string;
   anthropic?: string;
@@ -18,6 +21,10 @@ export interface CepotConfig {
   allowPaidModels: boolean;
   /** Free OpenRouter requests per day: 50, or 1000 after a purchase of $10 or more. */
   openRouterDailyCap: number;
+  /** The bundled pack that shapes skills, onboarding and persona. */
+  pack: PackName;
+  /** The language the bot's own messages use. */
+  language: Language;
 }
 
 /** A missing or malformed setting. The message names the variable, never its value. */
@@ -51,6 +58,20 @@ function dailyCap(env: Record<string, unknown>): number {
   if (raw === undefined) return DEFAULT_OPENROUTER_DAILY_CAP;
   if (!/^\d{1,9}$/.test(raw)) throw new ConfigError("OPENROUTER_DAILY_CAP");
   return Number(raw);
+}
+
+function packName(env: Record<string, unknown>): PackName {
+  const raw = optionalString(env, "CEPOT_PACK");
+  if (raw === undefined) return DEFAULT_PACK;
+  if (!isPackName(raw)) throw new ConfigError("CEPOT_PACK");
+  return raw;
+}
+
+function language(env: Record<string, unknown>): Language {
+  const raw = optionalString(env, "CEPOT_LANGUAGE");
+  if (raw === undefined) return DEFAULT_LANGUAGE;
+  if (!isLanguage(raw)) throw new ConfigError("CEPOT_LANGUAGE");
+  return raw;
 }
 
 function providerKeys(env: Record<string, unknown>): ProviderKeys {
@@ -104,5 +125,7 @@ export function parseConfig(env: Record<string, unknown>): CepotConfig {
     providerKeys: providerKeys(env),
     allowPaidModels: optionalString(env, "ALLOW_PAID_MODELS") === "true",
     openRouterDailyCap: dailyCap(env),
+    pack: packName(env),
+    language: language(env),
   };
 }

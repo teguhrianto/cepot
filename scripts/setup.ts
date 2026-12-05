@@ -62,6 +62,8 @@ Before you start:
     ownerId: await rl.question("Owner's Telegram user ID: "),
     helperIds: await rl.question("Helper user IDs, comma-separated (Enter for none): "),
     openRouterKey: await rl.question("OpenRouter key (Enter to skip; Workers AI works without it): "),
+    pack: await rl.question("Pack (general / umroh-consultant, Enter for general): "),
+    language: await rl.question("Language (en / id, Enter for en): "),
   };
   rl.close();
 

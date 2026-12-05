@@ -97,4 +97,32 @@ describe("parseConfig", () => {
     expect(err).toBeInstanceOf(ConfigError);
     expect(err.variable).toBe("OPENROUTER_DAILY_CAP");
   });
+
+  it("defaults the pack to general", () => {
+    expect(parseConfig(valid).pack).toBe("general");
+  });
+
+  it("reads the umroh-consultant pack", () => {
+    expect(parseConfig({ ...valid, CEPOT_PACK: "umroh-consultant" }).pack).toBe("umroh-consultant");
+  });
+
+  it("rejects an unknown pack, naming CEPOT_PACK", () => {
+    const err = errorOf(() => parseConfig({ ...valid, CEPOT_PACK: "nope" }));
+    expect(err).toBeInstanceOf(ConfigError);
+    expect(err.variable).toBe("CEPOT_PACK");
+  });
+
+  it("defaults the language to en", () => {
+    expect(parseConfig(valid).language).toBe("en");
+  });
+
+  it("reads the Indonesian language", () => {
+    expect(parseConfig({ ...valid, CEPOT_LANGUAGE: "id" }).language).toBe("id");
+  });
+
+  it("rejects an unknown language, naming CEPOT_LANGUAGE", () => {
+    const err = errorOf(() => parseConfig({ ...valid, CEPOT_LANGUAGE: "fr" }));
+    expect(err).toBeInstanceOf(ConfigError);
+    expect(err.variable).toBe("CEPOT_LANGUAGE");
+  });
 });
