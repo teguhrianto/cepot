@@ -73,12 +73,13 @@ export const COPY = {
   usageEmpty: "Belum ada pemakaian model hari ini (hari UTC).",
   usageHeader: "📊 Pemakaian model hari ini (UTC):",
   usageLine: (provider: string, calls: number, failures: number, cap?: number) =>
-    `${escapeHtml(provider)}: ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} gagal)` : ""}`,
+    `• ${escapeHtml(provider)} — ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} gagal)` : ""}`,
   usageModelsHeader: "Per model (token):",
   usageModelLine: (provider: string, model: string, calls: number, tokens: number) =>
-    `&nbsp;&nbsp;${escapeHtml(provider)}/${escapeHtml(model)}: ${calls} panggilan, ${tokens} token`,
+    `• ${escapeHtml(provider)}/${escapeHtml(model)} — ${calls} panggilan · ${tokens} token`,
   modelHeader: "🤖 Model per peran:",
-  modelRoleLine: (role: string, specs: string[]) => `<b>${role}</b>: ${specs.map(escapeHtml).join(", ")}`,
+  modelRoleLine: (role: string, specs: string[]) =>
+    `\n<b>${role}</b>\n${specs.map((spec, i) => `  ${i + 1}. ${escapeHtml(spec)}`).join("\n")}`,
   modelDropped: (specs: string[]) => `Dilewati karena berbayar (ALLOW_PAID_MODELS belum aktif): ${specs.map(escapeHtml).join(", ")}`,
   modelUsage:
     "Cara pakai: /model &lt;chat|writing|background&gt; &lt;provider/model&gt;[, &lt;provider/model&gt;…]\n" +
@@ -91,7 +92,7 @@ export const COPY = {
   modelReset: "✅ Model dikembalikan ke bawaan.",
 
   // Profiles (HTML)
-  profilesHeader: "🎚️ Profil routing yang tersedia:",
+  profilesHeader: "🔀 Profil routing yang tersedia:",
   profileLine: (name: string, current: boolean) => `${current ? "✅" : "▫️"} ${escapeHtml(name)}${current ? " (aktif)" : ""}`,
   profileUsage: "Ketik /profile &lt;nama&gt; untuk mengubah. Model per peran mengikuti profil mulai giliran berikutnya.",
   profileSwitched: (name: string) => `✅ Profil diubah ke ${escapeHtml(name)}. Model mengikuti profil ini mulai giliran berikutnya.`,
@@ -201,12 +202,13 @@ export const COPY_EN: Copy = {
   usageEmpty: "No model usage today yet (UTC day).",
   usageHeader: "📊 Model usage today (UTC):",
   usageLine: (provider: string, calls: number, failures: number, cap?: number) =>
-    `${escapeHtml(provider)}: ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} failed)` : ""}`,
+    `• ${escapeHtml(provider)} — ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} failed)` : ""}`,
   usageModelsHeader: "Per model (tokens):",
   usageModelLine: (provider: string, model: string, calls: number, tokens: number) =>
-    `&nbsp;&nbsp;${escapeHtml(provider)}/${escapeHtml(model)}: ${calls} calls, ${tokens} tokens`,
+    `• ${escapeHtml(provider)}/${escapeHtml(model)} — ${calls} calls · ${tokens} tokens`,
   modelHeader: "🤖 Model per role:",
-  modelRoleLine: (role: string, specs: string[]) => `<b>${role}</b>: ${specs.map(escapeHtml).join(", ")}`,
+  modelRoleLine: (role: string, specs: string[]) =>
+    `\n<b>${role}</b>\n${specs.map((spec, i) => `  ${i + 1}. ${escapeHtml(spec)}`).join("\n")}`,
   modelDropped: (specs: string[]) => `Skipped because paid (ALLOW_PAID_MODELS is off): ${specs.map(escapeHtml).join(", ")}`,
   modelUsage:
     "Usage: /model &lt;chat|writing|background&gt; &lt;provider/model&gt;[, &lt;provider/model&gt;…]\n" +
@@ -219,7 +221,7 @@ export const COPY_EN: Copy = {
   modelReset: "✅ Model restored to the default.",
 
   // Profiles (HTML)
-  profilesHeader: "🎚️ Available routing profiles:",
+  profilesHeader: "🔀 Available routing profiles:",
   profileLine: (name: string, current: boolean) => `${current ? "✅" : "▫️"} ${escapeHtml(name)}${current ? " (active)" : ""}`,
   profileUsage: "Type /profile &lt;name&gt; to switch. Per-role models follow the profile from the next turn on.",
   profileSwitched: (name: string) => `✅ Profile switched to ${escapeHtml(name)}. Models follow this profile from the next turn on.`,
