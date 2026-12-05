@@ -7,6 +7,7 @@ import { BrandStore } from "../src/brand/store";
 import { MIGRATIONS, runMigrations } from "../src/db/migrations";
 import { MemoryStore } from "../src/memory/store";
 import { PROFILES } from "../src/models/profiles";
+import { formatModelSpec, parseModelSpec } from "../src/models/specs";
 import { loadPack } from "../src/packs/registry";
 import { TelegramApiError } from "../src/telegram/client";
 import type { ParsedUpdate } from "../src/telegram/types";
@@ -215,6 +216,27 @@ describe("CepotAgent", () => {
       await agent.cleanup();
       expect(sql.exec<{ update_id: number }>("SELECT update_id FROM turn_runs ORDER BY update_id").toArray().map((r) => r.update_id)).toEqual([3, 4, 5, 6]);
       expect(sql.exec<{ id: number }>("SELECT id FROM pending_interactions ORDER BY id").toArray().map((r) => r.id)).toEqual([2, 3]);
+    });
+  });
+
+  it("routes a content turn to the writing model and a plain turn to chat", async () => {
+    await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+      const chatSpec = parseModelSpec("workers-ai/@cf/chat");
+      const writingSpec = parseModelSpec("workers-ai/@cf/writing");
+      const seen: string[] = [];
+      useFakes(agent, state, {
+        model: [{ text: "Siap." }, { text: "Halo." }],
+        roles: { chat: [chatSpec], writing: [writingSpec], background: [chatSpec] },
+        onModel: (spec) => seen.push(formatModelSpec(spec)),
+      });
+
+      received(state, 60);
+      await agent.handleTurn(textUpdate(60, "buatkan naskah carousel"));
+      expect(seen).toEqual([formatModelSpec(writingSpec)]);
+
+      received(state, 61);
+      await agent.handleTurn(textUpdate(61, "halo"));
+      expect(seen).toEqual([formatModelSpec(writingSpec), formatModelSpec(chatSpec)]);
     });
   });
 

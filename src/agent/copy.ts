@@ -76,7 +76,7 @@ export const COPY = {
     `${escapeHtml(provider)}: ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} gagal)` : ""}`,
   usageModelsHeader: "Per model (token):",
   usageModelLine: (provider: string, model: string, calls: number, tokens: number) =>
-    `  ${escapeHtml(provider)}/${escapeHtml(model)}: ${calls} panggilan, ${tokens} token`,
+    `&nbsp;&nbsp;${escapeHtml(provider)}/${escapeHtml(model)}: ${calls} panggilan, ${tokens} token`,
   modelHeader: "🤖 Model per peran:",
   modelRoleLine: (role: string, specs: string[]) => `<b>${role}</b>: ${specs.map(escapeHtml).join(", ")}`,
   modelDropped: (specs: string[]) => `Dilewati karena berbayar (ALLOW_PAID_MODELS belum aktif): ${specs.map(escapeHtml).join(", ")}`,
@@ -204,7 +204,7 @@ export const COPY_EN: Copy = {
     `${escapeHtml(provider)}: ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} failed)` : ""}`,
   usageModelsHeader: "Per model (tokens):",
   usageModelLine: (provider: string, model: string, calls: number, tokens: number) =>
-    `  ${escapeHtml(provider)}/${escapeHtml(model)}: ${calls} calls, ${tokens} tokens`,
+    `&nbsp;&nbsp;${escapeHtml(provider)}/${escapeHtml(model)}: ${calls} calls, ${tokens} tokens`,
   modelHeader: "🤖 Model per role:",
   modelRoleLine: (role: string, specs: string[]) => `<b>${role}</b>: ${specs.map(escapeHtml).join(", ")}`,
   modelDropped: (specs: string[]) => `Skipped because paid (ALLOW_PAID_MODELS is off): ${specs.map(escapeHtml).join(", ")}`,

@@ -21,10 +21,9 @@ const models = (...specs: string[]): ModelSpec[] => specs.map(parseModelSpec);
 export const PROFILES: Record<ProfileId, RoleModels> = {
   intelligence: {
     chat: models(
-      "google/gemini-3.8-flash",
-      "groq/openai/gpt-oss-120b",
       "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
       "workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "groq/openai/gpt-oss-120b",
     ),
     writing: models(
       "google/gemini-3.8-flash",
@@ -40,7 +39,6 @@ export const PROFILES: Record<ProfileId, RoleModels> = {
   volume: {
     chat: models(
       "workers-ai/@cf/openai/gpt-oss-120b",
-      "google/gemini-3.5-flash-lite",
       "groq/openai/gpt-oss-120b",
       "openrouter/nvidia/nemotron-3.5-super-vl:free",
     ),

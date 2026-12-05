@@ -13,6 +13,7 @@ import type { Language } from "../language";
 import type { MemoryStore } from "../memory/store";
 import { AllModelsFailedError, findBudgetExhausted } from "../models/errors";
 import type { GenerateResult, ModelRouter } from "../models/router";
+import { classifyRole, type Role } from "../models/specs";
 import type { Pack } from "../packs/types";
 import type { SubrequestBudget } from "../runtime/budget";
 import type { InlineButton, TelegramClient } from "../telegram/client";
@@ -66,6 +67,8 @@ interface Run {
   errorCode: string | null;
   /** For a failed run: every model was out of quota. */
   allQuota: boolean;
+  /** The role this turn routes to; recomputed from the user text when a saved run is resumed. */
+  role?: Role;
 }
 
 type RunRow = {
@@ -125,7 +128,7 @@ export class TurnRunner {
   }
 
   /** Starts the turn for an update. For an update that already has a run, continues that run instead. */
-  async start(u: { updateId: number; chatId: number; fromId: number; text: string }): Promise<RunOutcome> {
+  async start(u: { updateId: number; chatId: number; fromId: number; text: string; role?: Role }): Promise<RunOutcome> {
     const existing = this.load(u.updateId);
     if (existing) return this.proceed(existing);
 
@@ -149,6 +152,7 @@ export class TurnRunner {
       status: "running",
       errorCode: null,
       allQuota: false,
+      role: u.role,
     };
     this.save(run);
     return this.loop(run);
@@ -198,9 +202,11 @@ export class TurnRunner {
       if (!budget.canAfford(STEP_RESERVE)) return this.defer(run);
 
       let step: GenerateResult;
+      // A saved run resumed in a fresh invocation has no role, so it is recomputed from the turn's text.
+      const role = run.role ?? classifyRole(userText(run.messages));
       try {
         // The system prompt is rebuilt each step, so memories saved earlier in the turn are in it.
-        ({ result: step } = await router.generate("chat", { system: this.system(run), messages: run.messages, tools }));
+        ({ result: step } = await router.generate(role, { system: this.system(run), messages: run.messages, tools }));
       } catch (err) {
         if (findBudgetExhausted(err)) return this.defer(run);
         if (err instanceof AllModelsFailedError) return this.fail(run, err);

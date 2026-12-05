@@ -6,7 +6,7 @@ import { HistoryStore } from "../history/store";
 import { MemoryStore } from "../memory/store";
 import { AllModelsFailedError, findBudgetExhausted } from "../models/errors";
 import { DEFAULT_PROFILE, isProfile, type ProfileId } from "../models/profiles";
-import type { RoleModels } from "../models/specs";
+import { classifyRole, type RoleModels } from "../models/specs";
 import { UsageStore } from "../models/usage";
 import { isPackName, loadPack, type PackName } from "../packs/registry";
 import type { Pack } from "../packs/types";
@@ -462,7 +462,13 @@ export class CepotAgent extends Agent<Env> {
       if (!this.budget.canAfford(TURN_START_RESERVE)) return this.defer(p);
       // Cosmetic: a failed typing indicator must not cost the reply.
       await this.d.telegram.sendChatAction(p.chatId, "typing").catch(() => {});
-      outcome = await this.runner().start({ updateId: p.updateId, chatId: p.chatId, fromId: p.fromId, text: p.text });
+      outcome = await this.runner().start({
+        updateId: p.updateId,
+        chatId: p.chatId,
+        fromId: p.fromId,
+        text: p.text,
+        role: classifyRole(p.text),
+      });
     }
     await this.deliverOutcome(p, outcome);
   }
