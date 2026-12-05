@@ -334,4 +334,34 @@ describe("CepotAgent", () => {
       });
     });
   });
+
+  describe("switchPack", () => {
+    const storedPack = (state: DurableObjectState) =>
+      state.storage.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'pack'").toArray()[0]?.value;
+
+    it("switches the active pack, clears history, and is a no-op for the current pack", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        useFakes(agent, state);
+        const sql = state.storage.sql;
+        const addMsg = (text: string) =>
+          sql.exec(
+            "INSERT INTO messages (chat_id, role, text, html, update_id, created_at) VALUES (1, 'user', ?, NULL, NULL, ?)",
+            text,
+            NOW,
+          );
+
+        expect(storedPack(state)).toBe("general");
+
+        // Switching to the current pack is a no-op: history survives.
+        addMsg("tetap");
+        agent.switchPack("general");
+        expect(count(state, "SELECT COUNT(*) AS n FROM messages")).toBe(1);
+
+        // A real switch clears history and records the new pack.
+        agent.switchPack("umroh-consultant");
+        expect(storedPack(state)).toBe("umroh-consultant");
+        expect(count(state, "SELECT COUNT(*) AS n FROM messages")).toBe(0);
+      });
+    });
+  });
 });

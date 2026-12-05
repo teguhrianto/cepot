@@ -6,7 +6,7 @@ import { HistoryStore } from "../history/store";
 import { MemoryStore } from "../memory/store";
 import { AllModelsFailedError, findBudgetExhausted } from "../models/errors";
 import { UsageStore } from "../models/usage";
-import { loadPack, type PackName } from "../packs/registry";
+import { isPackName, loadPack, type PackName } from "../packs/registry";
 import type { Pack } from "../packs/types";
 import { SubrequestBudget } from "../runtime/budget";
 import { TelegramApiError, type InlineButton } from "../telegram/client";
@@ -74,8 +74,8 @@ export class CepotAgent extends Agent<Env> {
   private readonly busy = new Set<number>();
   private inFlightAlarms = 0;
   private config?: CepotConfig;
-  /** The bundled pack this deployment runs, loaded once and passed to the runner and commands. */
-  private readonly pack: Pack;
+  /** The active pack, loaded once and passed to the runner and commands. Mutable: `/packs` switches it. */
+  private pack: Pack;
   private readonly memory: MemoryStore;
   private readonly history: HistoryStore;
   private readonly interactions: InteractionStore;
@@ -94,8 +94,11 @@ export class CepotAgent extends Agent<Env> {
     this.usage = new UsageStore(sql, now);
     this.brand = new BrandStore(sql, now);
     this.onboarding = new OnboardingStore(sql);
-    this.pack = loadPack(this.cfg.pack);
-    this.syncPack(this.cfg.pack);
+    // A stored pack (set by `/packs`) is authoritative across restarts; otherwise adopt the configured one.
+    const storedPack = sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'pack'").toArray()[0]?.value;
+    const initial: PackName = isPackName(storedPack ?? "") ? (storedPack as PackName) : this.cfg.pack;
+    this.pack = loadPack(initial);
+    this.syncPack(initial);
   }
 
   private get d(): AgentDeps {
@@ -127,6 +130,13 @@ export class CepotAgent extends Agent<Env> {
       "INSERT INTO settings (key, value) VALUES ('pack', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
       pack,
     );
+  }
+
+  /** Switch the active pack at runtime (`/packs <name>`). No-op for the current pack; otherwise reloads and clears history. */
+  switchPack(pack: PackName): void {
+    if (pack === this.pack.meta.name) return;
+    this.pack = loadPack(pack);
+    this.syncPack(pack);
   }
 
   /**
@@ -401,7 +411,10 @@ export class CepotAgent extends Agent<Env> {
   private async runTurn(p: ContinuePayload): Promise<void> {
     if (p.text !== undefined) {
       const command = handleCommand(p.text, this.commandContext(p));
-      if (command) return this.deliverCommand(p, command);
+      if (command) {
+        if (command.switchPack) this.switchPack(command.switchPack);
+        return this.deliverCommand(p, command);
+      }
       // Not a command: an active onboarding answers in code, before the model, and is not stored in history.
       if (this.onboarding.get() !== null) {
         const result = answerOnboarding(p.text, {

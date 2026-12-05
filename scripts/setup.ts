@@ -8,7 +8,9 @@ import { randomBytes } from "node:crypto";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { createTelegramClient } from "../src/telegram/client";
-import { buildSetupPlan, deployFailureHint, findWorkersDevUrl } from "./setup-plan";
+import { DEFAULT_LANGUAGE, LANGUAGES, type Language } from "../src/language";
+import { DEFAULT_PACK, PACK_NAMES, type PackName } from "../src/packs/names";
+import { buildSetupPlan, deployFailureHint, findWorkersDevUrl, parseMenuChoice } from "./setup-plan";
 
 /** A failed command, carrying its combined output so callers can explain the failure. */
 class CommandError extends Error {
@@ -22,6 +24,86 @@ class CommandError extends Error {
 
 const TELEGRAM_API = "https://api.telegram.org";
 const INSTALLED_MESSAGE = "Cepot sudah terpasang ✅ Coba kirim pesan apa saja.";
+
+// --- A little colour, so the prompts are easy to scan. No dependency needed. ---
+// `brand` is Cèpot's red; accents (borders, numbers, prompts) use it.
+const c = {
+  reset: "\x1b[0m",
+  bold: "\x1b[1m",
+  dim: "\x1b[2m",
+  red: "\x1b[31m",
+  green: "\x1b[32m",
+  yellow: "\x1b[33m",
+  brand: "\x1b[91m",
+};
+const paint = (colour: string, text: string): string => `${colour}${text}${c.reset}`;
+
+// --- Menu metadata. Keyed by the value; a missing key falls back to the raw
+// value, so adding a pack or language to the source lists just works. ---
+const PACK_LABELS: Record<string, string> = {
+  general: "General",
+  "umroh-consultant": "Umroh Consultant",
+};
+const PACK_DESCRIPTIONS: Record<string, string> = {
+  general: "An everyday assistant that can do a bit of everything.",
+  "umroh-consultant": "For an umroh / travel consultant — content ideas, checklists, payment stages.",
+};
+const LANGUAGE_LABELS: Record<string, string> = {
+  en: "English",
+  id: "Bahasa Indonesia",
+};
+
+interface MenuOption<T extends string> {
+  value: T;
+  label: string;
+  description?: string;
+}
+
+function packOptions(): MenuOption<PackName>[] {
+  return PACK_NAMES.map((value) => ({
+    value,
+    label: PACK_LABELS[value] ?? value,
+    description: PACK_DESCRIPTIONS[value],
+  }));
+}
+
+function languageOptions(): MenuOption<Language>[] {
+  return LANGUAGES.map((value) => ({
+    value,
+    label: LANGUAGE_LABELS[value] ?? value,
+  }));
+}
+
+/** Prints a numbered menu and re-prompts until the person picks a valid number. */
+async function select<T extends string>(
+  rl: ReturnType<typeof createInterface>,
+  title: string,
+  options: MenuOption<T>[],
+  defaultIndex: number,
+): Promise<T> {
+  const width = Math.max(...options.map((o) => o.label.length));
+  const lines = options.map((option, i) => {
+    const number = paint(c.brand, `${i + 1}.`);
+    const label = option.label.padEnd(width);
+    const marker = i + 1 === defaultIndex ? paint(c.dim, " (default)") : "";
+    const description = option.description ? paint(c.dim, `  ${option.description}`) : "";
+    return `  ${number} ${label}${marker}${description}`;
+  });
+
+  console.log(`\n${paint(c.bold, title)}`);
+  console.log(lines.join("\n"));
+
+  const prompt = paint(c.brand, `  Select 1-${options.length} [${defaultIndex}]: `);
+  for (;;) {
+    const raw = await rl.question(prompt);
+    try {
+      const index = parseMenuChoice(raw, options.length, defaultIndex);
+      return options[index - 1]!.value;
+    } catch (err) {
+      console.log(paint(c.red, `  ${err instanceof Error ? err.message : String(err)}`));
+    }
+  }
+}
 
 /** Runs a command, streaming its output, optionally feeding `input` on stdin. Resolves with stdout+stderr. */
 function run(command: string, args: string[], input?: string, echo = true): Promise<string> {
@@ -45,31 +127,75 @@ function run(command: string, args: string[], input?: string, echo = true): Prom
   });
 }
 
+function printBanner(): void {
+  const glyphs: Record<string, string[]> = {
+    C: [" ██████╗", "██╔════╝", "██║     ", "██║     ", "╚██████╗", " ╚═════╝"],
+    E: ["███████╗", "██╔════╝", "█████╗  ", "██╔══╝  ", "███████╗", "╚══════╝"],
+    P: ["██████╗ ", "██╔══██╗", "██████╔╝", "██╔═══╝ ", "██║     ", "╚═╝     "],
+    O: [" ██████╗ ", "██╔═══██╗", "██║   ██║", "██║   ██║", "╚██████╔╝", " ╚═════╝ "],
+    T: ["████████╗", "╚══██╔══╝", "   ██║   ", "   ██║   ", "   ██║   ", "   ╚═╝   "],
+    "-": ["        ", "        ", "███████╗", "╚══════╝", "        ", "        "],
+    A: [" █████╗ ", "██╔══██╗", "███████║", "██╔══██║", "██║  ██║", "╚═╝  ╚═╝"],
+    G: [" ██████╗ ", "██╔════╝ ", "██║  ███╗", "██║   ██║", "╚██████╔╝", " ╚═════╝ "],
+    N: ["███╗   ██╗", "████╗  ██║", "██╔██╗ ██║", "██║╚██╗██║", "██║ ╚████║", "╚═╝  ╚═══╝"],
+  };
+  const word = "CEPOT-AGENT";
+  console.log();
+  for (let row = 0; row < 6; row++) {
+    const line = [...word].map((ch) => glyphs[ch]![row]).join(" ");
+    console.log(paint(c.brand, `  ${line}`));
+  }
+  console.log(paint(c.dim, "  Your own AI agent on Telegram — no server, no subscription, $0."));
+  console.log();
+}
+
+function printChecklist(): void {
+  const step = (n: string, text: string) => `  ${paint(c.brand, n)} ${text}`;
+  console.log(paint(c.bold, "Before you start:"));
+  console.log(
+    [
+      step("1.", "Run " + paint(c.bold, "npx wrangler login") + " once (it opens your browser)."),
+      step("2.", "Create a bot with " + paint(c.bold, "@BotFather") + " on Telegram and copy its token."),
+      step("3.", "From the owner's Telegram account, open your new bot and press " + paint(c.bold, "Start") + "."),
+      step("4.", "Find numeric user IDs by messaging " + paint(c.bold, "@userinfobot") + "."),
+    ].join("\n"),
+  );
+  console.log();
+}
+
 async function main(): Promise<void> {
-  console.log(`
-Cepot setup
------------
-Before you start:
-  1. Run \`npx wrangler login\` once (it opens your browser).
-  2. Create a bot with @BotFather on Telegram and copy its token.
-  3. From the owner's Telegram account, open your new bot and press Start.
-  4. Find numeric user IDs by messaging @userinfobot.
-`);
+  printBanner();
+  printChecklist();
 
   const rl = createInterface({ input: stdin, output: stdout });
-  const answers = {
-    botToken: await rl.question("Bot token from @BotFather: "),
-    ownerId: await rl.question("Owner's Telegram user ID: "),
-    helperIds: await rl.question("Helper user IDs, comma-separated (Enter for none): "),
-    openRouterKey: await rl.question("OpenRouter key (Enter to skip; Workers AI works without it): "),
-    pack: await rl.question("Pack (general / umroh-consultant, Enter for general): "),
-    language: await rl.question("Language (en / id, Enter for en): "),
-  };
+
+  const botToken = await rl.question(`${paint(c.brand, "?")} Bot token from @BotFather: `);
+  const ownerId = await rl.question(`${paint(c.brand, "?")} Owner's Telegram user ID: `);
+  const helperIds = await rl.question(
+    `${paint(c.brand, "?")} Helper user IDs, comma-separated ${paint(c.dim, "(Enter for none)")}: `,
+  );
+  const openRouterKey = await rl.question(
+    `${paint(c.brand, "?")} OpenRouter key ${paint(c.dim, "(Enter to skip; Workers AI works without it)")}: `,
+  );
+
+  const pack = await select(rl, "Choose a pack", packOptions(), PACK_NAMES.indexOf(DEFAULT_PACK) + 1);
+  const language = await select(
+    rl,
+    "Bot language",
+    languageOptions(),
+    LANGUAGES.indexOf(DEFAULT_LANGUAGE) + 1,
+  );
+
   rl.close();
 
-  const plan = buildSetupPlan(answers, () => randomBytes(32).toString("base64url"));
+  const plan = buildSetupPlan({ botToken, ownerId, helperIds, openRouterKey, pack, language }, () =>
+    randomBytes(32).toString("base64url"),
+  );
 
-  console.log("\n1/4 Deploying the Worker…");
+  const step = (n: number, total: number, text: string) => `\n${paint(c.brand, `${n}/${total}`)} ${text}`;
+  const total = 4;
+
+  console.log(step(1, total, "Deploying the Worker…"));
   let deployOutput: string;
   try {
     deployOutput = await run("npx", ["wrangler", "deploy"]);
@@ -80,7 +206,7 @@ Before you start:
   const workerUrl = findWorkersDevUrl(deployOutput);
   if (!workerUrl) throw new Error("Couldn't find the workers.dev URL in the deploy output.");
 
-  console.log("\n2/4 Uploading secrets…");
+  console.log(step(2, total, "Uploading secrets…"));
   try {
     // Output is hidden on success to keep the log short. Wrangler prints key names and errors, never values.
     await run("npx", ["wrangler", "secret", "bulk"], JSON.stringify(plan.secrets), false);
@@ -89,28 +215,33 @@ Before you start:
     throw err;
   }
 
-  console.log("3/4 Registering the Telegram webhook…");
+  console.log(step(3, total, "Registering the Telegram webhook…"));
   const telegram = createTelegramClient(plan.secrets.TELEGRAM_BOT_TOKEN!, TELEGRAM_API);
   await telegram.setWebhook(workerUrl + plan.webhookPath, plan.secrets.TELEGRAM_WEBHOOK_SECRET!);
 
-  console.log("4/4 Sending a test message to the owner…");
+  console.log(step(4, total, "Sending a test message to the owner…"));
   try {
     await telegram.sendMessage(Number(plan.secrets.OWNER_TELEGRAM_ID), INSTALLED_MESSAGE);
   } catch {
-    console.log("   Couldn't message the owner. Open the bot from the owner's account, press Start, then send it any message.");
+    console.log(
+      paint(
+        c.yellow,
+        "   Couldn't message the owner. Open the bot from the owner's account, press Start, then send it any message.",
+      ),
+    );
   }
 
   const helpers = plan.secrets.HELPER_TELEGRAM_IDS ? plan.secrets.HELPER_TELEGRAM_IDS.split(",").length : 0;
   console.log(`
-Done.
-  Worker:   ${workerUrl}
-  Webhook:  registered (secret path and header set)
-  Owner:    ${plan.secrets.OWNER_TELEGRAM_ID}
-  Helpers:  ${helpers}
+${paint(c.green, "Done.")}
+  ${paint(c.bold, "Worker:")}   ${workerUrl}
+  ${paint(c.bold, "Webhook:")}  registered (secret path and header set)
+  ${paint(c.bold, "Owner:")}    ${plan.secrets.OWNER_TELEGRAM_ID}
+  ${paint(c.bold, "Helpers:")}  ${helpers}
 Send your bot a message to try it.`);
 }
 
 main().catch((err: unknown) => {
-  console.error(`\nSetup failed: ${err instanceof Error ? err.message : String(err)}`);
+  console.error(`\n${paint(c.red, "Setup failed:")} ${err instanceof Error ? err.message : String(err)}`);
   process.exit(1);
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildSetupPlan, deployFailureHint, findWorkersDevUrl } from "../scripts/setup-plan";
+import { buildSetupPlan, deployFailureHint, findWorkersDevUrl, parseMenuChoice } from "../scripts/setup-plan";
 
 describe("deploy output helpers", () => {
   it("finds the workers.dev URL in wrangler's deploy output", () => {
@@ -18,6 +18,27 @@ describe("deploy output helpers", () => {
 
   it("gives no hint for unrelated failures", () => {
     expect(deployFailureHint("✘ [ERROR] Some other problem")).toBeNull();
+  });
+});
+
+describe("parseMenuChoice", () => {
+  it("returns the 1-based index for a valid number", () => {
+    expect(parseMenuChoice("2", 3)).toBe(2);
+    expect(parseMenuChoice(" 1 ", 3)).toBe(1);
+  });
+
+  it("falls back to the default index on empty input", () => {
+    expect(parseMenuChoice("", 3)).toBe(1);
+    expect(parseMenuChoice("   ", 3, 2)).toBe(2);
+  });
+
+  it("rejects non-numeric input", () => {
+    expect(() => parseMenuChoice("x", 3)).toThrow(/number between 1 and 3/);
+  });
+
+  it("rejects a number outside the range", () => {
+    expect(() => parseMenuChoice("0", 3)).toThrow(/number between 1 and 3/);
+    expect(() => parseMenuChoice("4", 3)).toThrow(/number between 1 and 3/);
   });
 });
 

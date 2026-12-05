@@ -1,5 +1,6 @@
 import type { Language } from "../language";
 import { escapeHtml } from "../telegram/format";
+import { PACK_NAMES } from "../packs/names";
 
 /** User-facing strings (Bahasa Indonesia). The `id` dictionary. */
 export const COPY = {
@@ -57,6 +58,7 @@ export const COPY = {
     "/forget &lt;id&gt; - hapus satu memori\n" +
     "/usage - pemakaian model hari ini\n" +
     "/model - lihat atau ubah model\n" +
+    "/packs - lihat atau ubah paket\n" +
     "/reset - hapus riwayat percakapan ini\n" +
     "/help - tampilkan pesan ini",
   memoryEmpty: "Belum ada memori yang tersimpan.",
@@ -82,6 +84,15 @@ export const COPY = {
     `Model "${escapeHtml(spec)}" berbayar, jadi ditolak. Setel ALLOW_PAID_MODELS=true untuk mengizinkannya. Tidak ada yang disimpan.`,
   modelSaved: (role: string, specs: string[]) => `✅ Model ${role} diubah: ${specs.map(escapeHtml).join(", ")}`,
   modelReset: "✅ Model dikembalikan ke bawaan.",
+
+  // Packs (HTML)
+  packsHeader: "📦 Paket yang tersedia:",
+  packLine: (name: string, current: boolean) => `${current ? "✅" : "▫️"} ${escapeHtml(name)}${current ? " (aktif)" : ""}`,
+  packUsage: "Ketik /packs &lt;nama&gt; untuk mengubah. Riwayat percakapan dihapus; memori dan brand tetap.",
+  packSwitched: (name: string) => `✅ Paket diubah ke ${escapeHtml(name)}. Riwayat percakapan dihapus; memori dan brand tetap.`,
+  packAlready: (name: string) => `Paket sudah aktif: ${escapeHtml(name)}.`,
+  packUnknown: (name: string) => `Paket "${escapeHtml(name)}" tidak dikenal. Pilihan: ${PACK_NAMES.join(", ")}.`,
+  packOwnerOnly: "Maaf, hanya pemilik Cepot yang bisa mengubah paket 🙏",
 
   // Onboarding (HTML)
   onboardingIntro: (intro: string) => escapeHtml(intro),
@@ -162,6 +173,7 @@ export const COPY_EN: Copy = {
     "/forget &lt;id&gt; - delete one memory\n" +
     "/usage - today's model usage\n" +
     "/model - show or change the model\n" +
+    "/packs - show or change the pack\n" +
     "/reset - delete this conversation's history\n" +
     "/help - show this message",
   memoryEmpty: "No memories saved yet.",
@@ -187,6 +199,15 @@ export const COPY_EN: Copy = {
     `Model "${escapeHtml(spec)}" is paid, so it was refused. Set ALLOW_PAID_MODELS=true to allow it. Nothing was saved.`,
   modelSaved: (role: string, specs: string[]) => `✅ ${role} model changed: ${specs.map(escapeHtml).join(", ")}`,
   modelReset: "✅ Model restored to the default.",
+
+  // Packs (HTML)
+  packsHeader: "📦 Available packs:",
+  packLine: (name: string, current: boolean) => `${current ? "✅" : "▫️"} ${escapeHtml(name)}${current ? " (active)" : ""}`,
+  packUsage: "Type /packs &lt;name&gt; to switch. Chat history is cleared; memory and brand are kept.",
+  packSwitched: (name: string) => `✅ Pack switched to ${escapeHtml(name)}. Chat history cleared; memory and brand kept.`,
+  packAlready: (name: string) => `Pack is already active: ${escapeHtml(name)}.`,
+  packUnknown: (name: string) => `Unknown pack "${escapeHtml(name)}". Choices: ${PACK_NAMES.join(", ")}.`,
+  packOwnerOnly: "Sorry, only Cepot's owner can change the pack 🙏",
 
   // Onboarding (HTML)
   onboardingIntro: (intro: string) => escapeHtml(intro),
