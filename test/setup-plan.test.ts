@@ -109,6 +109,21 @@ describe("buildSetupPlan", () => {
     expect(message).not.toContain("abc-secret");
   });
 
+  it("includes the Gemini, Groq, and NVIDIA keys only when given", () => {
+    const base = { botToken: TOKEN, ownerId: "111", helperIds: "" };
+    const plan = buildSetupPlan({ ...base, groqKey: "gsk_x" }, () => "rand");
+    expect(plan.secrets.GROQ_API_KEY).toBe("gsk_x");
+    expect(plan.secrets.NVIDIA_NIM_API_KEY).toBeUndefined();
+    expect(plan.secrets.GEMINI_API_KEY).toBeUndefined();
+    expect(buildSetupPlan({ ...base, geminiKey: " AIza-x ", nvidiaKey: "nvapi-x" }, () => "rand").secrets).toMatchObject({
+      GEMINI_API_KEY: "AIza-x",
+      NVIDIA_NIM_API_KEY: "nvapi-x",
+    });
+    expect(buildSetupPlan({ ...base, geminiKey: "  ", groqKey: "", nvidiaKey: " " }, () => "rand").secrets).not.toHaveProperty(
+      "GEMINI_API_KEY",
+    );
+  });
+
   it("defaults the pack to general and the language to en", () => {
     const plan = buildSetupPlan({ botToken: TOKEN, ownerId: "111", helperIds: "" }, randomToken);
     expect(plan.secrets.CEPOT_PACK).toBe("general");

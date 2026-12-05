@@ -7,6 +7,12 @@ export interface SetupAnswers {
   helperIds: string;
   /** Optional. Workers AI works without it. */
   openRouterKey?: string;
+  /** Optional. Google AI Studio (Gemini) key. */
+  geminiKey?: string;
+  /** Optional. Groq key. */
+  groqKey?: string;
+  /** Optional. NVIDIA NIM key. */
+  nvidiaKey?: string;
   /** Optional. Defaults to "general". */
   pack?: string;
   /** Optional. Defaults to "en". */
@@ -80,6 +86,10 @@ export function buildSetupPlan(answers: SetupAnswers, randomToken: () => string)
     throw new Error("That OpenRouter key doesn't look right. It should start with sk-or- (leave it blank to skip).");
   }
 
+  const geminiKey = answers.geminiKey?.trim() ?? "";
+  const groqKey = answers.groqKey?.trim() ?? "";
+  const nvidiaKey = answers.nvidiaKey?.trim() ?? "";
+
   const packAnswer = answers.pack?.trim() ?? "";
   const pack = packAnswer === "" ? DEFAULT_PACK : packAnswer;
   if (!isPackName(pack)) {
@@ -103,6 +113,9 @@ export function buildSetupPlan(answers: SetupAnswers, randomToken: () => string)
       CEPOT_PACK: pack,
       CEPOT_LANGUAGE: language,
       ...(openRouterKey !== "" ? { OPENROUTER_API_KEY: openRouterKey } : {}),
+      ...(geminiKey !== "" ? { GEMINI_API_KEY: geminiKey } : {}),
+      ...(groqKey !== "" ? { GROQ_API_KEY: groqKey } : {}),
+      ...(nvidiaKey !== "" ? { NVIDIA_NIM_API_KEY: nvidiaKey } : {}),
     },
     webhookPath: `/telegram/${webhookPathSecret}`,
   };
