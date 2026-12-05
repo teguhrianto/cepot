@@ -4,6 +4,9 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Pack Markdown (skills, onboarding, persona) is bundled as text; it is never
+  // loaded at runtime because runtime imports would need the paid plan.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   "durable_objects": {
     "bindings": [{ "name": "CEPOT", "class_name": "CepotAgent" }]
   },

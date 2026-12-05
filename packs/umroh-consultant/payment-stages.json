@@ -1,0 +1,12 @@
+[
+  {
+    "key": "dp",
+    "label": "DP",
+    "due": "at_booking"
+  },
+  {
+    "key": "pelunasan",
+    "label": "Pelunasan",
+    "due": { "daysBeforeDeparture": 30 }
+  }
+]
