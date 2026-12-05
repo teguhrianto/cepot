@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { SCHEMAS, TOOL_SYSTEM, TOOL_TURNS, TOOLS, WRITING_PROMPTS, WRITING_SYSTEM, type ToolName } from "./fixtures";
 
 interface Candidate {
-  provider: "openrouter" | "workers-ai";
+  provider: "openrouter" | "workers-ai" | "gemini" | "groq";
   id: string;
 }
 
@@ -24,6 +24,9 @@ const CANDIDATES: Candidate[] = [
   { provider: "workers-ai", id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it" },
   { provider: "workers-ai", id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
   { provider: "workers-ai", id: "@cf/openai/gpt-oss-120b" },
+  // M2.5 research: free-tier providers via their OpenAI-compatible endpoints.
+  { provider: "gemini", id: "gemini-3.8-flash" },
+  { provider: "groq", id: "openai/gpt-oss-120b" },
 ];
 
 const OUT = join(import.meta.dirname, "out");
@@ -60,6 +63,18 @@ async function openRouterBudget() {
 
 function modelFor(candidate: Candidate): LanguageModel {
   if (candidate.provider === "openrouter") return createOpenRouter({ apiKey: env("OPENROUTER_API_KEY") })(candidate.id);
+  if (candidate.provider === "gemini")
+    return createOpenAICompatible({
+      name: "gemini",
+      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      apiKey: env("GEMINI_API_KEY"),
+    })(candidate.id);
+  if (candidate.provider === "groq")
+    return createOpenAICompatible({
+      name: "groq",
+      baseURL: "https://api.groq.com/openai/v1",
+      apiKey: env("GROQ_API_KEY"),
+    })(candidate.id);
   return createOpenAICompatible({
     name: "workers-ai",
     baseURL: `https://api.cloudflare.com/client/v4/accounts/${env("CLOUDFLARE_ACCOUNT_ID")}/ai/v1`,
@@ -67,11 +82,29 @@ function modelFor(candidate: Candidate): LanguageModel {
   })(candidate.id);
 }
 
+/** A simple per-call gap so a provider's per-minute limit is not tripped. */
+function pacer(gapMs: number): () => Promise<void> {
+  let last = 0;
+  return async () => {
+    const wait = last + gapMs - Date.now();
+    if (wait > 0) await sleep(wait);
+    last = Date.now();
+  };
+}
+
+/** The right spend/pacing function for a candidate: OpenRouter's daily budget, a per-minute gap, or nothing. */
+function spendFor(candidate: Candidate, openRouterSpend: () => Promise<void>): () => Promise<void> {
+  if (candidate.provider === "openrouter") return openRouterSpend;
+  if (candidate.provider === "gemini") return pacer(12_000); // free tier ~5 RPM
+  if (candidate.provider === "groq") return pacer(6_000); // free tier ~10 RPM
+  return async () => {};
+}
+
 async function runWriting(candidate: Candidate, model: LanguageModel, dir: string, spend: () => Promise<void>) {
   for (const task of WRITING_PROMPTS) {
     const file = join(dir, `writing-${task.id}.md`);
     if (existsSync(file)) continue;
-    if (candidate.provider === "openrouter") await spend();
+    await spend();
     const started = Date.now();
     try {
       // Explicit cap: some endpoints default to 256 output tokens, which truncates the samples.
@@ -93,7 +126,7 @@ async function runTools(candidate: Candidate, model: LanguageModel, dir: string,
   for (const [n, turn] of TOOL_TURNS.entries()) {
     const file = join(toolsDir, `${String(n + 1).padStart(2, "0")}.json`);
     if (existsSync(file)) continue;
-    if (candidate.provider === "openrouter") await spend();
+    await spend();
     const started = Date.now();
     let record: Record<string, unknown>;
     try {
@@ -180,13 +213,14 @@ async function summarize() {
 async function main() {
   const only = process.argv.includes("--models") ? process.argv[process.argv.indexOf("--models") + 1]?.split(",") : undefined;
   await mkdir(OUT, { recursive: true });
-  const spend = await openRouterBudget();
+  const openRouterSpend = await openRouterBudget();
   try {
     for (const candidate of CANDIDATES.filter((c) => !only || only.includes(c.id))) {
       console.log(`\n${candidate.provider} · ${candidate.id}`);
       const dir = join(OUT, slug(candidate.id));
       await mkdir(dir, { recursive: true });
       const model = modelFor(candidate);
+      const spend = spendFor(candidate, openRouterSpend);
       try {
         await runWriting(candidate, model, dir, spend);
         await runTools(candidate, model, dir, spend);
