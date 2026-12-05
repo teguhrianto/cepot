@@ -1,6 +1,7 @@
 import { generateText, isStepCount, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import { BudgetExhaustedError, type SubrequestBudget } from "../runtime/budget";
 import { AllModelsFailedError, classifyModelError, findBudgetExhausted, type ModelFailure } from "./errors";
+import { NOOP_PACER, type Pacer } from "./pacing";
 import type { ModelFactory } from "./providers";
 import type { ModelSpec, Role, RoleModels } from "./specs";
 import type { UsageStore } from "./usage";
@@ -24,6 +25,8 @@ export interface ModelRouterOptions {
   roles: RoleModels | (() => RoleModels);
   budget: SubrequestBudget;
   usage: UsageStore;
+  /** Per-provider per-minute pacing, awaited before each attempt. Defaults to a no-op. */
+  pacer?: Pacer;
 }
 
 /**
@@ -42,6 +45,7 @@ export class ModelRouter {
    */
   async generate(role: Role, params: GenerateParams): Promise<{ result: GenerateResult; spec: ModelSpec }> {
     const { factory, budget, usage } = this.opts;
+    const pacer = this.opts.pacer ?? NOOP_PACER;
     const roles = typeof this.opts.roles === "function" ? this.opts.roles() : this.opts.roles;
     const failures: ModelFailure[] = [];
 
@@ -57,6 +61,9 @@ export class ModelRouter {
         failures.push({ spec, kind: classifyModelError(err) });
         continue;
       }
+
+      // Only a spec that built a model can make a request, so only those are paced.
+      await pacer.wait(spec.provider);
 
       try {
         const result = await generateText({

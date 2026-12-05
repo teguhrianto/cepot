@@ -9,7 +9,8 @@ import type { CepotConfig } from "../src/config";
 import { AllModelsFailedError, classifyModelError, type FailureKind } from "../src/models/errors";
 import { createModelFactory, MissingProviderKeyError } from "../src/models/providers";
 import { ModelRouter, ROLE_MAX_TOKENS } from "../src/models/router";
-import { formatModelSpec, parseModelSpec, type ModelSpec, type Role } from "../src/models/specs";
+import { ProviderPacer, type Pacer } from "../src/models/pacing";
+import { formatModelSpec, parseModelSpec, type ModelSpec, type ProviderId, type Role } from "../src/models/specs";
 import { UsageStore } from "../src/models/usage";
 import { BudgetExhaustedError, countingFetch, SubrequestBudget } from "../src/runtime/budget";
 import { scriptedModel, type ScriptedStep } from "./helpers/fake-model";
@@ -276,6 +277,89 @@ describe("ModelRouter.generate", () => {
       await router.generate("chat", PARAMS);
       expect(asked).toEqual([A, B]);
     });
+  });
+
+  it("awaits the pacer before each attempt, spacing two models of the same provider", async () => {
+    vi.useFakeTimers();
+    try {
+      const pacer = new ProviderPacer({ openrouter: 1 }); // 60s between openrouter calls
+      const usage = { record: vi.fn() } as unknown as UsageStore;
+      const a = "openrouter/a:free";
+      const a2 = "openrouter/b:free";
+      const models = new Map<string, MockLanguageModelV4>();
+      models.set(a, scriptedModel([apiError(429, "slow")]));
+      models.set(a2, scriptedModel([{ text: "dari a2" }]));
+      const router = new ModelRouter({
+        factory: (spec) => models.get(formatModelSpec(spec))!,
+        roles: { chat: [parseModelSpec(a), parseModelSpec(a2)], writing: [], background: [] },
+        budget: new SubrequestBudget(),
+        usage,
+        pacer,
+      });
+
+      const t = Date.now();
+      const pending = router.generate("chat", PARAMS);
+      await vi.advanceTimersByTimeAsync(0); // let the first attempt schedule its timer
+      await vi.advanceTimersByTimeAsync(60_000);
+      const { spec } = await pending;
+
+      expect(spec).toEqual(parseModelSpec(a2));
+      expect(Date.now() - t).toBeGreaterThanOrEqual(55_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not delay a different provider", async () => {
+    vi.useFakeTimers();
+    try {
+      const pacer = new ProviderPacer({ openrouter: 1 });
+      const usage = { record: vi.fn() } as unknown as UsageStore;
+      const a = "openrouter/a:free";
+      const b = "workers-ai/@cf/b";
+      const models = new Map<string, MockLanguageModelV4>();
+      models.set(a, scriptedModel([apiError(429, "slow")]));
+      models.set(b, scriptedModel([{ text: "dari b" }]));
+      const router = new ModelRouter({
+        factory: (spec) => models.get(formatModelSpec(spec))!,
+        roles: { chat: [parseModelSpec(a), parseModelSpec(b)], writing: [], background: [] },
+        budget: new SubrequestBudget(),
+        usage,
+        pacer,
+      });
+
+      const t = Date.now();
+      const { spec } = await router.generate("chat", PARAMS);
+
+      expect(spec).toEqual(parseModelSpec(b));
+      expect(Date.now() - t).toBeLessThan(1_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("passes each attempt's provider to the pacer", async () => {
+    const waits: ProviderId[] = [];
+    const pacer: Pacer = {
+      wait: async (provider) => {
+        waits.push(provider);
+      },
+    };
+    const usage = { record: vi.fn() } as unknown as UsageStore;
+    const models = new Map<string, MockLanguageModelV4>();
+    models.set(A, scriptedModel([apiError(429, "slow")]));
+    models.set(B, scriptedModel([{ text: "dari B" }]));
+    const router = new ModelRouter({
+      factory: (spec) => models.get(formatModelSpec(spec))!,
+      roles: { chat: [parseModelSpec(A), parseModelSpec(B)], writing: [], background: [] },
+      budget: new SubrequestBudget(),
+      usage,
+      pacer,
+    });
+
+    await router.generate("chat", PARAMS);
+
+    expect(waits).toEqual(["openrouter", "workers-ai"]);
   });
 });
 
