@@ -151,15 +151,23 @@ function printBanner(): void {
 
 function printChecklist(): void {
   const step = (n: string, text: string) => `  ${paint(c.brand, n)} ${text}`;
-  console.log(paint(c.bold, "Before you start:"));
+  const rule = "─".repeat(52);
+  console.log(paint(c.yellow, `  ┌${rule}┐`));
+  console.log(paint(c.bold, "  Before you start:"));
   console.log(
     [
       step("1.", "Run " + paint(c.bold, "npx wrangler login") + " once (it opens your browser)."),
       step("2.", "Create a bot with " + paint(c.bold, "@BotFather") + " on Telegram and copy its token."),
       step("3.", "From the owner's Telegram account, open your new bot and press " + paint(c.bold, "Start") + "."),
       step("4.", "Find numeric user IDs by messaging " + paint(c.bold, "@userinfobot") + "."),
+      step(
+        "5.",
+        "Have any provider keys ready (OpenRouter, Gemini, Groq, NVIDIA) — " +
+          paint(c.dim, "optional; press Enter to skip."),
+      ),
     ].join("\n"),
   );
+  console.log(paint(c.yellow, `  └${rule}┘`));
   console.log();
 }
 
@@ -174,18 +182,13 @@ async function main(): Promise<void> {
   const helperIds = await rl.question(
     `${paint(c.brand, "?")} Helper user IDs, comma-separated ${paint(c.dim, "(Enter for none)")}: `,
   );
-  const openRouterKey = await rl.question(
-    `${paint(c.brand, "?")} OpenRouter key ${paint(c.dim, "(Enter to skip; Workers AI works without it)")}: `,
-  );
-  const geminiKey = await rl.question(
-    `${paint(c.brand, "?")} Google AI Studio (Gemini) key ${paint(c.dim, "(Enter to skip)")}: `,
-  );
-  const groqKey = await rl.question(
-    `${paint(c.brand, "?")} Groq key ${paint(c.dim, "(Enter to skip)")}: `,
-  );
-  const nvidiaKey = await rl.question(
-    `${paint(c.brand, "?")} NVIDIA NIM key ${paint(c.dim, "(Enter to skip)")}: `,
-  );
+
+  console.log(paint(c.bold, "Optional provider keys"));
+  console.log(paint(c.dim, "  Press Enter to skip any — the free Workers AI models work without them."));
+  const openRouterKey = await rl.question(`${paint(c.brand, "?")} OpenRouter key: `);
+  const geminiKey = await rl.question(`${paint(c.brand, "?")} Google AI Studio (Gemini) key: `);
+  const groqKey = await rl.question(`${paint(c.brand, "?")} Groq key: `);
+  const nvidiaKey = await rl.question(`${paint(c.brand, "?")} NVIDIA NIM key: `);
 
   const pack = await select(rl, "Choose a pack", packOptions(), PACK_NAMES.indexOf(DEFAULT_PACK) + 1);
   const language = await select(
