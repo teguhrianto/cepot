@@ -73,10 +73,10 @@ export const COPY = {
   usageEmpty: "Belum ada pemakaian model hari ini (hari UTC).",
   usageHeader: "📊 Pemakaian model hari ini (UTC):",
   usageLine: (provider: string, calls: number, failures: number, cap?: number) =>
-    `${escapeHtml(provider)}: ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} gagal)` : ""}`,
+    `• ${escapeHtml(provider)} — ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} gagal)` : ""}`,
   usageModelsHeader: "Per model (token):",
   usageModelLine: (provider: string, model: string, calls: number, tokens: number) =>
-    `&nbsp;&nbsp;${escapeHtml(provider)}/${escapeHtml(model)}: ${calls} panggilan, ${tokens} token`,
+    `• ${escapeHtml(provider)}/${escapeHtml(model)} — ${calls} panggilan · ${tokens} token`,
   modelHeader: "🤖 Model per peran:",
   modelRoleLine: (role: string, specs: string[]) =>
     `\n<b>${role}</b>\n${specs.map((spec, i) => `  ${i + 1}. ${escapeHtml(spec)}`).join("\n")}`,
@@ -202,10 +202,10 @@ export const COPY_EN: Copy = {
   usageEmpty: "No model usage today yet (UTC day).",
   usageHeader: "📊 Model usage today (UTC):",
   usageLine: (provider: string, calls: number, failures: number, cap?: number) =>
-    `${escapeHtml(provider)}: ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} failed)` : ""}`,
+    `• ${escapeHtml(provider)} — ${calls}${cap === undefined ? "" : `/${cap}`}${failures > 0 ? ` (${failures} failed)` : ""}`,
   usageModelsHeader: "Per model (tokens):",
   usageModelLine: (provider: string, model: string, calls: number, tokens: number) =>
-    `&nbsp;&nbsp;${escapeHtml(provider)}/${escapeHtml(model)}: ${calls} calls, ${tokens} tokens`,
+    `• ${escapeHtml(provider)}/${escapeHtml(model)} — ${calls} calls · ${tokens} tokens`,
   modelHeader: "🤖 Model per role:",
   modelRoleLine: (role: string, specs: string[]) =>
     `\n<b>${role}</b>\n${specs.map((spec, i) => `  ${i + 1}. ${escapeHtml(spec)}`).join("\n")}`,

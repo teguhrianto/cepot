@@ -29,15 +29,15 @@ Built first for a solo consultant in Indonesia who runs her business from her ph
 ## What it feels like
 
 ```
-You     Bikinin konten soal Raudhah
-Cepot   ❓ "Raudhah" bisa merujuk ke beberapa hal. Mau konten seperti apa?
-        [Raudhah Masjid Nabawi]  [Raudhah Mekkah]
+You     Make content about Raudhah
+Cepot   ❓ "Raudhah" can refer to a few things. What kind of content do you want?
+        [Raudhah at the Prophet's Mosque]  [Raudhah in Mecca]
 You     (taps the first one)
-Cepot   ❓ Mau format konten apa?
-        [Naskah video] [Caption Instagram] [Artikel singkat] [Thread X]
+Cepot   ❓ What format?
+        [Video script] [Instagram caption] [Short article] [X thread]
 
-You     what did I say about the Turki package earlier?
-Cepot   You said the Umrah + Turki package is affordable, and that the Turki part
+You     what did I say about the Turkey package earlier?
+Cepot   You said the Umrah + Turkey package is affordable, and that the Turkey part
         covers history. Want to add duration, price or what sets you apart?
 ```
 
@@ -126,7 +126,7 @@ Then:
    - deploys the Worker to your account
    - uploads the secrets
    - registers the Telegram webhook
-   - sends you "Cepot sudah terpasang ✅"
+   - sends you "Cepot is installed ✅"
 
 ### Who gets a reply
 
