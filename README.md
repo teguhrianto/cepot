@@ -14,7 +14,7 @@
 
 Cepot remembers you, asks before it guesses, and keeps working inside the free limits of Cloudflare and free AI models. You deploy it to **your own** Cloudflare account in a few minutes. No VPS to rent, no SaaS holding your data, no card required to try it.
 
-> 🚧 **Early but real.** The core agent works today (below). Packs, content tools, customer tracking, web research and voice are next on the [roadmap](docs/superpowers/specs/2026-12-02-cepot-design.md).
+> 🚧 **Early but real.** The core agent works today (below), with packs and brand onboarding. Content tools, customer tracking, web research and voice are next on the [roadmap](docs/superpowers/specs/2026-12-02-cepot-design.md).
 
 ## Why you might care
 
@@ -61,9 +61,22 @@ Don't want free models? Bring your own key: Claude, OpenAI, Gemini or any OpenAI
 
 | | |
 |---|---|
-| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/reset`, a free-only guard, one-command setup |
-| 🔜 **Next** | **Packs**: pick a persona at setup (general, consultant, marketing…). Content tools: ideas, carousel and video scripts, a calendar. Customer tracking with reminders and a morning brief |
-| 🧭 **Later** | Web research with sources, voice notes in and voice-overs out, more free providers with routing profiles, a landing page |
+| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/reset`, a free-only guard, one-command setup, **Packs** (bundled `general` and `umroh-consultant`), brand onboarding with `/start` and `/brand`, and pack switching that keeps memory and brand |
+| 🔜 **Next** | **Content tools**: ideas, carousel and video scripts, a calendar. **Customer tracking** with reminders and a morning brief. **Voice**: notes in and voice-overs out |
+| 🧭 **Later** | Web research with sources, more free providers with routing profiles, a landing page |
+
+## Packs
+
+A pack is a bundled persona: its system prompt, brand-onboarding questions and skills. Two ship in the repo:
+
+- `packs/general` (default) — a general assistant.
+- `packs/umroh-consultant` — an Umrah consultant that can load content skills such as `carousel-writer` through `use_skill`.
+
+Pick one at setup (or set the `CEPOT_PACK` secret) and redeploy to change it. Packs are bundled at deploy time, so a pack is whatever is in the repo when you deploy. Switching packs clears chat history and the rolling summary but keeps long-term memory and the brand profile.
+
+## Language
+
+`CEPOT_LANGUAGE` (`en` default, or `id`) sets the language of Cepot's own messages — help, onboarding and confirmations. Replies follow the language the person writes in, whatever `CEPOT_LANGUAGE` is set to.
 
 ## The honest fine print
 
@@ -103,7 +116,7 @@ Then:
    ```bash
    npm run setup
    ```
-   It asks for the bot token, your user ID, optional helper IDs and an optional [OpenRouter](https://openrouter.ai) key (press Enter to skip; the free Workers AI models work without it). Then it:
+    It asks for the bot token, your user ID, optional helper IDs, a pack (`general` or `umroh-consultant`, Enter for `general`), a language (`en` or `id`, Enter for `en`) and an optional [OpenRouter](https://openrouter.ai) key (press Enter to skip; the free Workers AI models work without it). Then it:
    - deploys the Worker to your account
    - uploads the secrets
    - registers the Telegram webhook
@@ -111,7 +124,7 @@ Then:
 
 Only the owner and helpers you list get replies, and only in private chats. Everyone else is ignored.
 
-**Commands:** `/help`, `/memory`, `/forget <id>`, `/usage`, `/model`, `/reset`. Only the owner can change models, for example `/model chat openrouter/some/model:free, workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast`. `/model reset` restores the defaults.
+**Commands:** `/start`, `/help`, `/brand`, `/lewati` `/skip`, `/batal` `/cancel`, `/memory`, `/forget <id>`, `/usage`, `/model`, `/reset`. Only the owner can change models, for example `/model chat openrouter/some/model:free, workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast`. `/model reset` restores the defaults.
 
 **Other providers** are optional secrets, set with `npx wrangler secret put <NAME>`: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `OPENAI_COMPATIBLE_BASE_URL` (with `OPENAI_COMPATIBLE_API_KEY` and `OPENAI_COMPATIBLE_FREE`). Paid providers are only used when `ALLOW_PAID_MODELS` is `true`. `OPENROUTER_DAILY_CAP` defaults to 50 (use 1000 after a purchase of $10 or more on OpenRouter). `CEPOT_PACK` chooses the bundled pack (`general` or `umroh-consultant`, default `general`) and `CEPOT_LANGUAGE` sets the language of the bot's own messages (`en` or `id`, default `en`). See `.dev.vars.example`.
 
