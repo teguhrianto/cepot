@@ -12,6 +12,7 @@ import {
 } from "../models/specs";
 import type { UsageStore } from "../models/usage";
 import { BRAND_FIELDS, type Pack } from "../packs/types";
+import { isPackName, PACK_NAMES, type PackName } from "../packs/names";
 import type { InlineButton } from "../telegram/client";
 import type { BrandStore } from "../brand/store";
 import type { Copy } from "./copy";
@@ -34,6 +35,8 @@ export type CommandResult = {
   html: string;
   buttons?: InlineButton[][];
   interaction?: Omit<Interaction, "id" | "createdAt" | "resolvedAt" | "resolution" | "messageId">;
+  /** Set by `/packs <name>`: the caller switches the active pack before delivering `html`. */
+  switchPack?: PackName;
 } | null;
 
 export interface CommandContext {
@@ -84,6 +87,8 @@ export function handleCommand(text: string, ctx: CommandContext): CommandResult 
       return usageCommand(ctx);
     case "model":
       return modelCommand(args, ctx);
+    case "packs":
+      return packsCommand(args, ctx);
     case "reset":
       return {
         html: ctx.copy.confirmReset,
@@ -108,6 +113,20 @@ function brandCommand(ctx: CommandContext): CommandResult {
   );
   if (lines.length === 0) return { html: ctx.copy.brandEmpty };
   return { html: [ctx.copy.brandHeader, ...lines].join("\n") };
+}
+
+/** `/packs`: list the packs, or `/packs <name>` to switch (owner only). */
+function packsCommand(args: string, ctx: CommandContext): CommandResult {
+  const name = args.trim().toLowerCase();
+  if (name === "") {
+    const current = ctx.pack.meta.name;
+    const lines = PACK_NAMES.map((pack) => ctx.copy.packLine(pack, pack === current));
+    return { html: [ctx.copy.packsHeader, ...lines, ctx.copy.packUsage].join("\n") };
+  }
+  if (!ctx.isOwner) return { html: ctx.copy.packOwnerOnly };
+  if (!isPackName(name)) return { html: ctx.copy.packUnknown(name) };
+  if (name === ctx.pack.meta.name) return { html: ctx.copy.packAlready(name) };
+  return { html: ctx.copy.packSwitched(name), switchPack: name };
 }
 
 /** `/lewati` or `/skip`: advance without an answer. Skipping the last question finishes and saves earlier answers. */

@@ -92,6 +92,58 @@ describe("handleCommand", () => {
     });
   });
 
+  describe("/packs", () => {
+    it("lists the packs and marks the current one", async () => {
+      await withCtx((run) => {
+        const res = run("/packs")!;
+        expect(res.html).toContain(COPY.packsHeader);
+        expect(res.html).toContain("general");
+        expect(res.html).toContain("umroh-consultant");
+        expect(res.html).toContain("(aktif)");
+        expect(res.switchPack).toBeUndefined();
+      });
+    });
+
+    it("switches to another pack as the owner", async () => {
+      await withCtx((run) => {
+        const res = run("/packs umroh-consultant")!;
+        expect(res.switchPack).toBe("umroh-consultant");
+        expect(res.html).toBe(COPY.packSwitched("umroh-consultant"));
+      });
+    });
+
+    it("refuses a non-owner switch", async () => {
+      await withCtx((run) => {
+        const res = run("/packs umroh-consultant", "helper")!;
+        expect(res.html).toBe(COPY.packOwnerOnly);
+        expect(res.switchPack).toBeUndefined();
+      });
+    });
+
+    it("rejects an unknown pack name", async () => {
+      await withCtx((run) => {
+        const res = run("/packs nope")!;
+        expect(res.html).toBe(COPY.packUnknown("nope"));
+        expect(res.switchPack).toBeUndefined();
+      });
+    });
+
+    it("is a no-op when already on that pack", async () => {
+      await withCtx((run) => {
+        const res = run("/packs general")!;
+        expect(res.html).toBe(COPY.packAlready("general"));
+        expect(res.switchPack).toBeUndefined();
+      });
+    });
+
+    it("uses English copy when the language is en", async () => {
+      await withCtx((run) => {
+        const res = run("/packs", "owner", { ...baseConfig, language: "en" })!;
+        expect(res.html).toContain(COPY_EN.packsHeader);
+      });
+    });
+  });
+
   describe("/start", () => {
     it("starts onboarding when the brand is empty", async () => {
       await withCtx((run, { sql }) => {

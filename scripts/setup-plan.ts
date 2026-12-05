@@ -35,6 +35,21 @@ export function deployFailureHint(output: string): string | null {
   return null;
 }
 
+/**
+ * Parses a 1-based numbered-menu choice. Empty input returns `defaultIndex`
+ * (also 1-based). Throws a friendly error on non-numeric or out-of-range input
+ * so the caller can re-prompt instead of crashing.
+ */
+export function parseMenuChoice(raw: string, count: number, defaultIndex = 1): number {
+  const text = raw.trim();
+  if (text === "") return defaultIndex;
+  const choice = Number(text);
+  if (!Number.isInteger(choice) || choice < 1 || choice > count) {
+    throw new Error(`Enter a number between 1 and ${count}.`);
+  }
+  return choice;
+}
+
 const BOT_TOKEN = /^\d+:[A-Za-z0-9_-]{30,}$/;
 const OPENROUTER_KEY = /^sk-or-\S+$/;
 const TELEGRAM_ID = /^\d{1,15}$/;
